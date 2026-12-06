@@ -58,6 +58,10 @@ export default function App() {
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [timeRemaining, setTimeRemaining] = useState(20);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const playersRef = useRef(players);
+  playersRef.current = players;
+  const stageRef = useRef(stage);
+  stageRef.current = stage;
 
   const [baseUrl, setBaseUrl] = useState<string>(computePublicBaseUrl);
 
@@ -198,8 +202,22 @@ export default function App() {
       if (cleanMsgPin !== cleanHostPin) return;
 
       if (msg.type === 'STUDENT_JOIN') {
+        const previous = playersRef.current.find((p) => p.id === msg.player.id);
+        const restoredScore = previous?.score ?? (Number(msg.player.score) || 0);
         setPlayers((prev) => {
-          if (prev.some((p) => p.id === msg.player.id)) return prev;
+          if (prev.some((p) => p.id === msg.player.id)) {
+            return prev.map((p) =>
+              p.id === msg.player.id
+                ? {
+                    ...p,
+                    name: msg.player.name,
+                    category: (msg.player.category as Player['category']) || 'B1',
+                    avatar: msg.player.avatar || '🚗',
+                    connectedAt: Date.now(),
+                  }
+                : p
+            );
+          }
           return [
             ...prev,
             {
@@ -207,28 +225,44 @@ export default function App() {
               name: msg.player.name,
               category: (msg.player.category as Player['category']) || 'B1',
               avatar: msg.player.avatar || '🚗',
-              score: 0,
-              streak: 0,
+              score: restoredScore,
+              streak: previous?.streak ?? 0,
+              lastAnswer: previous?.lastAnswer,
               connectedAt: Date.now(),
             },
           ];
         });
+        // Send the authoritative score/stage back to a reconnected student.
+        syncBus.send({
+          type: 'PLAYER_STATE',
+          pin: cleanHostPin,
+          playerId: msg.player.id,
+          score: restoredScore,
+          stage: stageRef.current,
+          questionIndex: currentQuestionIndex,
+          lastShape: previous?.lastAnswer?.shape,
+          lastCorrect: previous?.lastAnswer?.isCorrect,
+          lastPoints: previous?.lastAnswer?.pointsEarned,
+        });
         soundManager.playChime();
       } else if (msg.type === 'STUDENT_ANSWER') {
         const currentQ = questions[currentQuestionIndex];
-        if (!currentQ) return;
+        const prior = playersRef.current.find((p) => p.id === msg.playerId);
+        // A reconnected student cannot score the same question twice.
+        if (!currentQ || !prior || prior.lastAnswer) return;
 
         const isCorrect = msg.shape === currentQ.correctShape;
         // Points calculation: max 1000 pts with speed bonus
         const timeLimit = currentQ.timeLimit || 20;
         const timeRatio = Math.max(0, Math.min(1, timeRemaining / timeLimit));
         const pointsEarned = isCorrect ? Math.round(500 + 500 * timeRatio) : 0;
+        const newStreak = isCorrect ? prior.streak + 1 : 0;
+        const streakBonus = isCorrect && newStreak > 1 ? (newStreak - 1) * 50 : 0;
+        const newScore = prior.score + pointsEarned + streakBonus;
 
         setPlayers((prev) =>
           prev.map((p) => {
-            if (p.id !== msg.playerId) return p;
-            const newStreak = isCorrect ? p.streak + 1 : 0;
-            const streakBonus = isCorrect && newStreak > 1 ? (newStreak - 1) * 50 : 0;
+            if (p.id !== msg.playerId || p.lastAnswer) return p;
             return {
               ...p,
               score: p.score + pointsEarned + streakBonus,
@@ -242,6 +276,17 @@ export default function App() {
             };
           })
         );
+        syncBus.send({
+          type: 'PLAYER_STATE',
+          pin: cleanHostPin,
+          playerId: msg.playerId,
+          score: newScore,
+          stage: stageRef.current,
+          questionIndex: currentQuestionIndex,
+          lastShape: msg.shape,
+          lastCorrect: isCorrect,
+          lastPoints: pointsEarned + streakBonus,
+        });
       }
     });
 
@@ -364,6 +409,16 @@ export default function App() {
     setPlayers((prev) =>
       prev.map((p) => ({ ...p, score: 0, streak: 0, lastAnswer: undefined }))
     );
+    playersRef.current.forEach((p) => {
+      syncBus.send({
+        type: 'PLAYER_STATE',
+        pin,
+        playerId: p.id,
+        score: 0,
+        stage: 'question',
+        questionIndex: 0,
+      });
+    });
     setStage('question');
     soundManager.playChime();
   };
@@ -394,6 +449,16 @@ export default function App() {
     setPlayers((prev) =>
       prev.map((p) => ({ ...p, score: 0, streak: 0, lastAnswer: undefined }))
     );
+    playersRef.current.forEach((p) => {
+      syncBus.send({
+        type: 'PLAYER_STATE',
+        pin,
+        playerId: p.id,
+        score: 0,
+        stage: 'question',
+        questionIndex: 0,
+      });
+    });
     setCurrentQuestionIndex(0);
     setStage('question');
   };

@@ -6,7 +6,8 @@
 
 export type SyncMessage =
   | { type: 'HOST_HELLO'; pin: string; stage: string; currentQuestionIndex: number }
-  | { type: 'STUDENT_JOIN'; pin: string; player: { id: string; name: string; category: string; avatar: string } }
+  | { type: 'STUDENT_JOIN'; pin: string; player: { id: string; name: string; category: string; avatar: string; score?: number } }
+  | { type: 'PLAYER_STATE'; pin: string; playerId: string; score: number; stage: string; questionIndex: number; lastShape?: string; lastCorrect?: boolean; lastPoints?: number }
   | { type: 'STUDENT_LEAVE'; pin: string; playerId: string }
   | { type: 'STUDENT_ANSWER'; pin: string; playerId: string; shape: string; timeMs: number }
   | { type: 'GAME_STAGE_CHANGE'; pin: string; stage: string; currentQuestionIndex: number; timeRemaining?: number; totalQuestions?: number }
@@ -190,6 +191,12 @@ class MultiTierSyncChannel {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ pin, playerId: msg.playerId, shape: msg.shape, timeMs: msg.timeMs }),
+          });
+        } else if (msg.type === 'PLAYER_STATE') {
+          await fetch('/api/game/score', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin, playerId: msg.playerId, score: msg.score, lastShape: msg.lastShape }),
           });
         } else if (
           msg.type === 'QUESTION_START' ||

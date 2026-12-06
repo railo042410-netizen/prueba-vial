@@ -30,6 +30,34 @@ const COLOMBIAN_LICENSE_CATEGORIES: CategoryOption[] = [
   { code: 'C3', name: 'Articulados Servicio Público', description: 'Tractocamiones y articulados de servicio público', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40', icon: '🚚' },
 ];
 
+interface SavedSession {
+  playerId: string;
+  name: string;
+  category: LicenseCategory;
+  score: number;
+}
+
+const sessionKey = (pin: string) => `vialkahoot_student_session_${pin.trim().replace(/\s+/g, '')}`;
+
+function readSavedSession(pin: string): SavedSession | null {
+  try {
+    const raw = localStorage.getItem(sessionKey(pin));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.playerId && parsed.name ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSavedSession(pin: string, data: SavedSession) {
+  try {
+    localStorage.setItem(sessionKey(pin), JSON.stringify(data));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }) => {
   const [pin, setPin] = useState(initialPin);
   const [name, setName] = useState('');
@@ -63,6 +91,40 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
     }
   }, [pin]);
 
+  // Reconnect automatically with the same identity and score after a reload/disconnection
+  useEffect(() => {
+    const clean = (pin || '').trim().replace(/\s+/g, '');
+    if (!clean) return;
+    const saved = readSavedSession(clean);
+    if (!saved) return;
+
+    setName(saved.name);
+    setCategory(saved.category);
+    setPlayerId(saved.playerId);
+    setScore(saved.score || 0);
+    setIsJoined(true);
+    syncBus.connectToPin(clean, false);
+
+    const avatar = COLOMBIAN_LICENSE_CATEGORIES.find((c) => c.code === saved.category)?.icon || '🚗';
+    void syncBus.send({
+      type: 'STUDENT_JOIN',
+      pin: clean,
+      player: {
+        id: saved.playerId,
+        name: saved.name,
+        category: saved.category,
+        avatar,
+        score: saved.score || 0,
+      },
+    });
+  }, [pin]);
+
+  // Keep the accumulated score locally as well
+  useEffect(() => {
+    if (!isJoined || !playerId || !pin || !name.trim()) return;
+    saveSavedSession(pin, { playerId, name, category, score });
+  }, [isJoined, playerId, name, category, score, pin]);
+
   // Listen to sync events from Host
   useEffect(() => {
     const cleanPin = (pin || '').trim().replace(/\s+/g, '');
@@ -81,17 +143,38 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
         setGameStage('result');
         if (selectedShape) {
           const isCorrect = selectedShape === msg.correctShape;
-          const pointsEarned = isCorrect ? 900 : 0;
-          setAnswerResult({ isCorrect, points: pointsEarned });
-          if (isCorrect) {
-            setScore((prev) => prev + pointsEarned);
-            soundManager.playCorrect();
-          } else {
-            soundManager.playWrong();
-          }
+          // The host is authoritative for points; PLAYER_STATE already delivered them.
+          setAnswerResult((prev) => prev ?? { isCorrect, points: 0 });
+          if (isCorrect) soundManager.playCorrect();
+          else soundManager.playWrong();
         } else {
-          setAnswerResult({ isCorrect: false, points: 0 });
+          setAnswerResult((prev) => prev ?? { isCorrect: false, points: 0 });
           soundManager.playWrong();
+        }
+      } else if (msg.type === 'PLAYER_STATE') {
+        if (msg.playerId !== playerId) return;
+        setScore(msg.score);
+        setQuestionIndex(msg.questionIndex);
+        setGameStage(
+          msg.stage === 'question'
+            ? 'question'
+            : msg.stage === 'question-result'
+            ? 'result'
+            : msg.stage === 'podium'
+            ? 'podium'
+            : 'lobby'
+        );
+        if (msg.lastShape) {
+          setSelectedShape(msg.lastShape as ShapeType);
+          setHasAnswered(true);
+          setAnswerResult({
+            isCorrect: Boolean(msg.lastCorrect),
+            points: msg.lastPoints || 0,
+          });
+        } else if (msg.stage === 'question') {
+          setSelectedShape(null);
+          setHasAnswered(false);
+          setAnswerResult(null);
         }
       } else if (msg.type === 'GAME_STAGE_CHANGE') {
         if (msg.stage === 'lobby') {
@@ -129,7 +212,8 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
       return;
     }
 
-    const newPlayerId = 'stu_' + Math.random().toString(36).substring(2, 9);
+    const saved = readSavedSession(cleanPin);
+    const newPlayerId = saved?.playerId || 'stu_' + Math.random().toString(36).substring(2, 9);
     setPlayerId(newPlayerId);
     setIsJoined(true);
     soundManager.playChime();
@@ -146,6 +230,7 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
         name: name.trim(),
         category,
         avatar,
+        score: saved?.score || 0,
       },
     });
   };

@@ -113,13 +113,15 @@ async function startServer() {
     }
 
     const session = getOrCreateSession(pin);
+    const previous = session.players[player.id];
     session.players[player.id] = {
       id: player.id,
       name: player.name,
       category: player.category || 'B1',
       avatar: player.avatar || '🚗',
-      score: 0,
-      streak: 0,
+      score: typeof player.score === 'number' ? player.score : (previous?.score ?? 0),
+      streak: previous?.streak ?? 0,
+      lastAnswer: previous?.lastAnswer,
     };
 
     // Notify host and all other subscribers
@@ -188,6 +190,31 @@ async function startServer() {
       });
     }
 
+    res.json({ success: true });
+  });
+
+  // Restore/broadcast a player's score when they reconnect
+  app.post('/api/game/score', (req, res) => {
+    const { pin, playerId, score, lastShape } = req.body;
+    if (!pin || !playerId) {
+      return res.status(400).json({ error: 'PIN y jugador requeridos' });
+    }
+    const session = getOrCreateSession(pin);
+    const player = session.players[playerId];
+    if (player) {
+      if (typeof score === 'number') player.score = score;
+      player.lastAnswer = lastShape
+        ? { shape: lastShape, isCorrect: true, timeMs: Date.now(), pointsEarned: 0 }
+        : undefined;
+    }
+    broadcastToSession(pin, 'PLAYER_STATE', {
+      pin,
+      playerId,
+      score: typeof score === 'number' ? score : (player?.score ?? 0),
+      stage: session.stage,
+      currentQuestionIndex: session.currentQuestionIndex,
+      lastShape,
+    });
     res.json({ success: true });
   });
 

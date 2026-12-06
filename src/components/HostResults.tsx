@@ -43,9 +43,8 @@ export const HostResults: React.FC<Props> = ({
 
   const totalAnswered = Object.values(shapeCounts).reduce((a, b) => a + b, 0) || 1;
 
-  // Sorted players for top leaderboard
+  // All participants, ranked by score (not just the top 5)
   const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
-  const top5 = sortedPlayers.slice(0, 5);
 
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-4 md:p-8 font-sans selection:bg-amber-500 selection:text-black">
@@ -170,11 +169,18 @@ export const HostResults: React.FC<Props> = ({
               <Award className="w-5 h-5 text-amber-400" />
               <h3 className="text-lg font-black text-white">Tabla de Posiciones</h3>
             </div>
-            <span className="text-xs text-slate-400 font-medium">Top 5 Alumnos</span>
+            <span className="text-xs text-slate-400 font-medium">
+              {players.length} participantes
+            </span>
           </div>
 
-          <div className="space-y-2.5">
-            {top5.map((player, rank) => {
+          {sortedPlayers.length === 0 ? (
+            <p className="text-sm text-slate-500 text-center py-8">
+              Aún no hay participantes en la sala.
+            </p>
+          ) : (
+          <div className="space-y-2.5 max-h-[46vh] overflow-y-auto pr-1">
+            {sortedPlayers.map((player, rank) => {
               const answeredCorrect = player.lastAnswer?.isCorrect;
               return (
                 <div
@@ -236,6 +242,7 @@ export const HostResults: React.FC<Props> = ({
               );
             })}
           </div>
+          )}
         </div>
       </div>
 

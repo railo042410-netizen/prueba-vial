@@ -233,9 +233,9 @@ export const HostPodium: React.FC<Props> = ({
       {rest.length > 0 && (
         <div className="relative z-20 max-w-3xl mx-auto w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
           <h4 className="text-xs font-bold uppercase text-slate-400 mb-2">
-            Otros Alumnos Participantes
+            Resto de participantes ({rest.length})
           </h4>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[30vh] overflow-y-auto pr-1">
             {rest.map((p, idx) => (
               <div
                 key={p.id}

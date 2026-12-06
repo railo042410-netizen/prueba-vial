@@ -6,10 +6,11 @@
 
 export type SyncMessage =
   | { type: 'HOST_HELLO'; pin: string; stage: string; currentQuestionIndex: number }
-  | { type: 'STUDENT_JOIN'; pin: string; player: { id: string; name: string; category: string; avatar: string; score?: number } }
+  | { type: 'STUDENT_JOIN'; pin: string; player: { id: string; name: string; category: string; avatar: string; score?: number; deviceId?: string; sessionHash?: string } }
   | { type: 'PLAYER_STATE'; pin: string; playerId: string; score: number; stage: string; questionIndex: number; lastShape?: string; lastCorrect?: boolean; lastPoints?: number }
+  | { type: 'ACCESS_REVOKED'; pin: string; deviceId: string }
   | { type: 'STUDENT_LEAVE'; pin: string; playerId: string }
-  | { type: 'STUDENT_ANSWER'; pin: string; playerId: string; shape: string; timeMs: number }
+  | { type: 'STUDENT_ANSWER'; pin: string; playerId: string; shape: string; timeMs: number; deviceId?: string }
   | { type: 'GAME_STAGE_CHANGE'; pin: string; stage: string; currentQuestionIndex: number; timeRemaining?: number; totalQuestions?: number }
   | { type: 'QUESTION_START'; pin: string; questionIndex: number; timeLimit: number }
   | { type: 'QUESTION_TIME_UP'; pin: string; questionIndex: number; correctShape: string }

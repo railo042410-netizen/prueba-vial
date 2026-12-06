@@ -36,6 +36,7 @@ interface Props {
   players: Player[];
   questions: Question[];
   onOpenQuestionManager: () => void;
+  onOpenAudit: () => void;
   onStartGame: () => void;
   onAddDemoPlayers: () => void;
   onRemovePlayer: (id: string) => void;
@@ -53,6 +54,7 @@ export const HostLobby: React.FC<Props> = ({
   players,
   questions,
   onOpenQuestionManager,
+  onOpenAudit,
   onStartGame,
   onAddDemoPlayers,
   onRemovePlayer,
@@ -175,6 +177,15 @@ export const HostLobby: React.FC<Props> = ({
           >
             <Edit3 className="w-4 h-4 text-sky-400" />
             <span>Editar Preguntas ({questions.length})</span>
+          </button>
+
+          <button
+            onClick={onOpenAudit}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition shadow-sm cursor-pointer"
+            title="Ver auditoría de accesos y respuestas"
+          >
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span>Auditoría</span>
           </button>
 
           {/* Programar Tiempo de Respuestas Button */}
@@ -428,7 +439,7 @@ export const HostLobby: React.FC<Props> = ({
                       <button
                         onClick={() => onRemovePlayer(p.id)}
                         className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-red-400 text-xs p-1 transition"
-                        title="Expulsar"
+                        title="Revocar acceso de este dispositivo"
                       >
                         ×
                       </button>

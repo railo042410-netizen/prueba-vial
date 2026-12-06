@@ -11,7 +11,7 @@ interface GameSession {
   stage: string;
   currentQuestionIndex: number;
   timeRemaining: number;
-  players: Record<string, { id: string; name: string; category: string; avatar: string; score: number; streak: number; lastAnswer?: any }>;
+  players: Record<string, { id: string; name: string; category: string; avatar: string; deviceId?: string; sessionHash?: string; score: number; streak: number; lastAnswer?: any }>;
   listeners: Array<(event: string, data: any) => void>;
 }
 
@@ -62,13 +62,16 @@ async function startServer() {
 
   app.use(express.json());
 
-  // Enable CORS for all incoming requests (local WiFi IP, custom domains, static hosting)
+  // CORS reflects the caller instead of a global wildcard (maestro vs subcuenta separation)
   app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
+    const origin = req.headers.origin;
+    res.header('Access-Control-Allow-Origin', origin || '*');
+    res.header('Vary', 'Origin');
     res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Device-Id');
+    res.header('X-Content-Type-Options', 'nosniff');
     if (req.method === 'OPTIONS') {
-      return res.sendStatus(200);
+      return res.status(204).end();
     }
     next();
   });
@@ -119,6 +122,8 @@ async function startServer() {
       name: player.name,
       category: player.category || 'B1',
       avatar: player.avatar || '🚗',
+      deviceId: player.deviceId || previous?.deviceId,
+      sessionHash: player.sessionHash || previous?.sessionHash,
       score: typeof player.score === 'number' ? player.score : (previous?.score ?? 0),
       streak: previous?.streak ?? 0,
       lastAnswer: previous?.lastAnswer,

@@ -10,6 +10,8 @@ import { QuestionManagerModal } from './components/QuestionManagerModal';
 import { syncBus, SyncMessage } from './utils/syncChannel';
 import { soundManager } from './utils/sound';
 import { getSingleHtmlContent } from './utils/generateSingleHtml';
+import { appendAudit, readRevokedDevices, revokeDevice, safeEqual } from './utils/security';
+import { AuditPanel } from './components/AuditPanel';
 import { InstallAppModal } from './components/InstallAppModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Smartphone, Monitor, Columns, Download } from 'lucide-react';
@@ -52,6 +54,7 @@ export default function App() {
   });
 
   const [isQuestionManagerOpen, setIsQuestionManagerOpen] = useState(false);
+  const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [players, setPlayers] = useState<Player[]>([]);
   const [stage, setStage] = useState<GameStage>('lobby');
@@ -168,6 +171,17 @@ export default function App() {
   };
 
   const handleRemovePlayer = (id: string) => {
+    const target = playersRef.current.find((p) => p.id === id);
+    if (target?.deviceId) {
+      revokeDevice(pin, target.deviceId);
+      void syncBus.send({ type: 'ACCESS_REVOKED', pin, deviceId: target.deviceId });
+      void appendAudit(pin, {
+        subId: id,
+        action: 'access.revoked',
+        detail: `${target.name} · sesión y dispositivo revocados`,
+        deviceId: target.deviceId,
+      });
+    }
     setPlayers((prev) => prev.filter((p) => p.id !== id));
   };
 
@@ -202,7 +216,29 @@ export default function App() {
       if (cleanMsgPin !== cleanHostPin) return;
 
       if (msg.type === 'STUDENT_JOIN') {
+        const deviceId = msg.player.deviceId || '';
+        const sessionHash = msg.player.sessionHash || '';
+        // Subcuenta revocada o dispositivo distinto: se niega el ingreso.
+        if (deviceId && readRevokedDevices(cleanHostPin).includes(deviceId)) {
+          syncBus.send({ type: 'ACCESS_REVOKED', pin: cleanHostPin, deviceId });
+          void appendAudit(cleanHostPin, {
+            subId: msg.player.id,
+            action: 'access.revoked.join',
+            detail: `${msg.player.name} · dispositivo revocado`,
+            deviceId,
+          });
+          return;
+        }
         const previous = playersRef.current.find((p) => p.id === msg.player.id);
+        if (previous?.deviceId && deviceId && !safeEqual(previous.deviceId, deviceId)) {
+          void appendAudit(cleanHostPin, {
+            subId: msg.player.id,
+            action: 'device.mismatch',
+            detail: `${msg.player.name} · se intentó desde otro dispositivo`,
+            deviceId,
+          });
+          return;
+        }
         const restoredScore = previous?.score ?? (Number(msg.player.score) || 0);
         setPlayers((prev) => {
           if (prev.some((p) => p.id === msg.player.id)) {
@@ -213,6 +249,8 @@ export default function App() {
                     name: msg.player.name,
                     category: (msg.player.category as Player['category']) || 'B1',
                     avatar: msg.player.avatar || '🚗',
+                    deviceId: deviceId || p.deviceId,
+                    sessionHash: sessionHash || p.sessionHash,
                     connectedAt: Date.now(),
                   }
                 : p
@@ -225,6 +263,8 @@ export default function App() {
               name: msg.player.name,
               category: (msg.player.category as Player['category']) || 'B1',
               avatar: msg.player.avatar || '🚗',
+              deviceId,
+              sessionHash,
               score: restoredScore,
               streak: previous?.streak ?? 0,
               lastAnswer: previous?.lastAnswer,
@@ -244,12 +284,29 @@ export default function App() {
           lastCorrect: previous?.lastAnswer?.isCorrect,
           lastPoints: previous?.lastAnswer?.pointsEarned,
         });
+        void appendAudit(cleanHostPin, {
+          subId: msg.player.id,
+          action: previous ? 'student.reconnect' : 'student.join',
+          detail: `${msg.player.name} · puntaje ${restoredScore}`,
+          deviceId,
+        });
         soundManager.playChime();
       } else if (msg.type === 'STUDENT_ANSWER') {
         const currentQ = questions[currentQuestionIndex];
         const prior = playersRef.current.find((p) => p.id === msg.playerId);
+        const deviceId = msg.deviceId || '';
         // A reconnected student cannot score the same question twice.
         if (!currentQ || !prior || prior.lastAnswer) return;
+        if (deviceId && readRevokedDevices(cleanHostPin).includes(deviceId)) return;
+        if (prior.deviceId && deviceId && !safeEqual(prior.deviceId, deviceId)) {
+          void appendAudit(cleanHostPin, {
+            subId: prior.id,
+            action: 'answer.device.mismatch',
+            detail: `Pregunta ${currentQuestionIndex + 1}`,
+            deviceId,
+          });
+          return;
+        }
 
         const isCorrect = msg.shape === currentQ.correctShape;
         // Points calculation: max 1000 pts with speed bonus
@@ -286,6 +343,12 @@ export default function App() {
           lastShape: msg.shape,
           lastCorrect: isCorrect,
           lastPoints: pointsEarned + streakBonus,
+        });
+        void appendAudit(cleanHostPin, {
+          subId: prior.id,
+          action: isCorrect ? 'student.answer.correct' : 'student.answer.wrong',
+          detail: `Pregunta ${currentQuestionIndex + 1} · +${pointsEarned + streakBonus} pts`,
+          deviceId,
         });
       }
     });
@@ -421,6 +484,11 @@ export default function App() {
     });
     setStage('question');
     soundManager.playChime();
+    void appendAudit(pin, {
+      subId: 'host',
+      action: 'game.start',
+      detail: `${playersRef.current.length} participantes`,
+    });
   };
 
   const handleNextQuestion = () => {
@@ -557,6 +625,7 @@ export default function App() {
                 players={players}
                 questions={questions}
                 onOpenQuestionManager={() => setIsQuestionManagerOpen(true)}
+                onOpenAudit={() => setIsAuditOpen(true)}
                 onStartGame={handleStartGame}
                 onAddDemoPlayers={handleAddDemoPlayers}
                 onRemovePlayer={handleRemovePlayer}
@@ -631,6 +700,7 @@ export default function App() {
               players={players}
               questions={questions}
               onOpenQuestionManager={() => setIsQuestionManagerOpen(true)}
+              onOpenAudit={() => setIsAuditOpen(true)}
               onStartGame={handleStartGame}
               onAddDemoPlayers={handleAddDemoPlayers}
               onRemovePlayer={handleRemovePlayer}
@@ -675,6 +745,13 @@ export default function App() {
           )}
         </>
       )}
+
+      {/* Security audit (maestro) */}
+      <AuditPanel
+        isOpen={isAuditOpen}
+        onClose={() => setIsAuditOpen(false)}
+        pin={pin}
+      />
 
       {/* Question Bank Manager Modal */}
       <QuestionManagerModal

@@ -25,6 +25,8 @@ export interface Player {
   name: string;
   category: LicenseCategory;
   avatar: string;
+  deviceId?: string;
+  sessionHash?: string;
   score: number;
   streak: number;
   lastAnswer?: {

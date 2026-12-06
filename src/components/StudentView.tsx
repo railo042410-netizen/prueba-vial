@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShapeType, LicenseCategory } from '../types/game';
 import { syncBus, SyncMessage } from '../utils/syncChannel';
 import { soundManager } from '../utils/sound';
+import { decryptCache, encryptCache, getDeviceId, newSessionToken, sha256Hex } from '../utils/security';
 import { Car, CheckCircle2, XCircle, Trophy, Sparkles, Clock, ShieldCheck } from 'lucide-react';
 
 interface Props {
@@ -35,26 +36,48 @@ interface SavedSession {
   name: string;
   category: LicenseCategory;
   score: number;
+  deviceId: string;
+  token: string;
+  sessionHash: string;
 }
 
 const sessionKey = (pin: string) => `vialkahoot_student_session_${pin.trim().replace(/\s+/g, '')}`;
 
-function readSavedSession(pin: string): SavedSession | null {
+// Reads the encrypted, device-bound cache. Falls back to the old plain format once.
+async function readSavedSession(pin: string): Promise<SavedSession | null> {
+  const clean = pin.trim().replace(/\s+/g, '');
+  const raw = localStorage.getItem(sessionKey(clean));
+  if (!raw) return null;
+
+  const deviceId = getDeviceId();
+  const parsed = await decryptCache<SavedSession>(clean, deviceId, raw);
+  if (parsed && parsed.playerId && parsed.name && parsed.deviceId === deviceId) return parsed;
+
+  // Legacy plain-JSON cache from before encryption: migrate it, but only on this device.
   try {
-    const raw = localStorage.getItem(sessionKey(pin));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && parsed.playerId && parsed.name ? parsed : null;
+    const legacy = JSON.parse(raw) as SavedSession;
+    if (legacy?.playerId && legacy?.name && (!legacy.deviceId || legacy.deviceId === deviceId)) {
+      const migrated: SavedSession = {
+        ...legacy,
+        deviceId,
+        token: legacy.token || newSessionToken(),
+        sessionHash: legacy.sessionHash || (await sha256Hex(legacy.token || newSessionToken())),
+      };
+      await saveSavedSession(clean, migrated);
+      return migrated;
+    }
   } catch {
-    return null;
+    // Ignore
   }
+  return null;
 }
 
-function saveSavedSession(pin: string, data: SavedSession) {
+async function saveSavedSession(pin: string, data: SavedSession) {
   try {
-    localStorage.setItem(sessionKey(pin), JSON.stringify(data));
+    const clean = pin.trim().replace(/\s+/g, '');
+    localStorage.setItem(sessionKey(clean), await encryptCache(clean, data.deviceId, data));
   } catch {
-    // Ignore storage errors
+    // If saving fails the session still lives in memory; it will be retried on the next change.
   }
 }
 
@@ -64,6 +87,9 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
   const [category, setCategory] = useState<LicenseCategory>('B1');
   const [isJoined, setIsJoined] = useState(false);
   const [playerId, setPlayerId] = useState('');
+  const [deviceId] = useState(() => getDeviceId());
+  const [sessionToken, setSessionToken] = useState('');
+  const [revokedNotice, setRevokedNotice] = useState(false);
 
   // Game state from host
   const [gameStage, setGameStage] = useState<'lobby' | 'question' | 'result' | 'podium'>('lobby');
@@ -91,39 +117,55 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
     }
   }, [pin]);
 
-  // Reconnect automatically with the same identity and score after a reload/disconnection
+  // Reconnect automatically only if the encrypted cache belongs to THIS device
   useEffect(() => {
     const clean = (pin || '').trim().replace(/\s+/g, '');
     if (!clean) return;
-    const saved = readSavedSession(clean);
-    if (!saved) return;
+    void (async () => {
+      const saved = await readSavedSession(clean);
+      if (!saved || saved.deviceId !== deviceId) return;
+      setRevokedNotice(false);
+      setName(saved.name);
+      setCategory(saved.category);
+      setPlayerId(saved.playerId);
+      setScore(saved.score || 0);
+      setSessionToken(saved.token);
+      setIsJoined(true);
+      syncBus.connectToPin(clean, false);
 
-    setName(saved.name);
-    setCategory(saved.category);
-    setPlayerId(saved.playerId);
-    setScore(saved.score || 0);
-    setIsJoined(true);
-    syncBus.connectToPin(clean, false);
+      const avatar = COLOMBIAN_LICENSE_CATEGORIES.find((c) => c.code === saved.category)?.icon || '🚗';
+      await syncBus.send({
+        type: 'STUDENT_JOIN',
+        pin: clean,
+        player: {
+          id: saved.playerId,
+          name: saved.name,
+          category: saved.category,
+          avatar,
+          score: saved.score || 0,
+          deviceId,
+          sessionHash: saved.sessionHash,
+        },
+      });
+    })();
+  }, [pin, deviceId]);
 
-    const avatar = COLOMBIAN_LICENSE_CATEGORIES.find((c) => c.code === saved.category)?.icon || '🚗';
-    void syncBus.send({
-      type: 'STUDENT_JOIN',
-      pin: clean,
-      player: {
-        id: saved.playerId,
-        name: saved.name,
-        category: saved.category,
-        avatar,
-        score: saved.score || 0,
-      },
-    });
-  }, [pin]);
-
-  // Keep the accumulated score locally as well
+  // Keep the encrypted, device-bound session up to date
   useEffect(() => {
-    if (!isJoined || !playerId || !pin || !name.trim()) return;
-    saveSavedSession(pin, { playerId, name, category, score });
-  }, [isJoined, playerId, name, category, score, pin]);
+    if (!isJoined || !playerId || !pin || !name.trim() || !sessionToken) return;
+    void (async () => {
+      const sessionHash = await sha256Hex(sessionToken);
+      await saveSavedSession(pin, {
+        playerId,
+        name,
+        category,
+        score,
+        deviceId,
+        token: sessionToken,
+        sessionHash,
+      });
+    })();
+  }, [isJoined, playerId, name, category, score, pin, deviceId, sessionToken]);
 
   // Listen to sync events from Host
   useEffect(() => {
@@ -133,7 +175,20 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
       const cleanMsgPin = (msg.pin || '').trim().replace(/\s+/g, '');
       if (cleanPin && cleanMsgPin && cleanMsgPin !== cleanPin) return;
 
-      if (msg.type === 'QUESTION_START') {
+      if (msg.type === 'ACCESS_REVOKED') {
+        if (msg.deviceId !== deviceId) return;
+        const clean = (pin || '').trim().replace(/\s+/g, '');
+        try {
+          localStorage.removeItem(sessionKey(clean));
+        } catch {
+          // ignore
+        }
+        setIsJoined(false);
+        setPlayerId('');
+        setSessionToken('');
+        setRevokedNotice(true);
+        setScore(0);
+      } else if (msg.type === 'QUESTION_START') {
         setGameStage('question');
         setQuestionIndex(msg.questionIndex);
         setSelectedShape(null);
@@ -197,7 +252,7 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
     });
 
     return () => unsubscribe();
-  }, [pin, playerId, selectedShape]);
+  }, [pin, playerId, selectedShape, deviceId]);
 
   // Join action
   const handleJoin = (e: React.FormEvent) => {
@@ -212,27 +267,35 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
       return;
     }
 
-    const saved = readSavedSession(cleanPin);
-    const newPlayerId = saved?.playerId || 'stu_' + Math.random().toString(36).substring(2, 9);
-    setPlayerId(newPlayerId);
-    setIsJoined(true);
-    soundManager.playChime();
+    void (async () => {
+      const saved = await readSavedSession(cleanPin);
+      const token = saved?.token || newSessionToken();
+      const sessionHash = await sha256Hex(token);
+      const newPlayerId = saved?.playerId || 'stu_' + Math.random().toString(36).substring(2, 9);
+      setSessionToken(token);
+      setPlayerId(newPlayerId);
+      setRevokedNotice(false);
+      setIsJoined(true);
+      soundManager.playChime();
 
-    // Ensure connection to PIN
-    syncBus.connectToPin(cleanPin, false);
+      // Ensure connection to PIN
+      syncBus.connectToPin(cleanPin, false);
 
-    // Broadcast join to Host with the selected license category
-    syncBus.send({
-      type: 'STUDENT_JOIN',
-      pin: cleanPin,
-      player: {
-        id: newPlayerId,
-        name: name.trim(),
-        category,
-        avatar,
-        score: saved?.score || 0,
-      },
-    });
+      // Join carries device identity + hashed session, never the raw secret.
+      await syncBus.send({
+        type: 'STUDENT_JOIN',
+        pin: cleanPin,
+        player: {
+          id: newPlayerId,
+          name: name.trim(),
+          category,
+          avatar,
+          score: saved?.score || 0,
+          deviceId,
+          sessionHash,
+        },
+      });
+    })();
   };
 
   // Submit Answer
@@ -257,6 +320,7 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
       playerId,
       shape,
       timeMs: Date.now(),
+      deviceId,
     });
   };
 
@@ -278,6 +342,12 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
               Evaluación Ley 769 de 2002 • Normas de Tránsito
             </p>
           </div>
+
+          {revokedNotice && (
+            <div className="p-3 rounded-xl bg-red-950/60 border border-red-700/60 text-red-300 text-xs font-bold text-center">
+              El instructor revocó el acceso de este dispositivo. Pide un nuevo enlace para participar.
+            </div>
+          )}
 
           <form onSubmit={handleJoin} className="space-y-4">
             <div>

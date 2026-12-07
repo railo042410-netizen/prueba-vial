@@ -1,11 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { authorizeInstall, getInstallDeviceId } from '../utils/installGuard';
 import { Download, Smartphone, Laptop, CheckCircle2, X, Share2, PlusSquare, QrCode, FileCode2, Sparkles } from 'lucide-react';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onDownloadHtml: () => void;
+  onDownloadHtml: () => Promise<void> | void;
   appUrl: string;
 }
 
@@ -16,15 +17,38 @@ export const InstallAppModal: React.FC<Props> = ({
   appUrl,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const deviceId = getInstallDeviceId();
 
   if (!isOpen) return null;
 
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&data=${encodeURIComponent(appUrl)}`;
 
   const handleInstallClick = async () => {
-    const success = await install();
-    if (success) {
+    setError('');
+    setBusy(true);
+    try {
+      await authorizeInstall('pwa');
+      const success = await install();
+      if (success) onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo autorizar la instalación.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadClick = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      await onDownloadHtml();
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo autorizar la descarga.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -81,10 +105,11 @@ export const InstallAppModal: React.FC<Props> = ({
             ) : isInstallable ? (
               <button
                 onClick={handleInstallClick}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-sm shadow-lg flex items-center justify-center gap-2 transition cursor-pointer"
+                disabled={busy}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-sm shadow-lg flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
               >
                 <Download className="w-4 h-4" />
-                <span>Instalar Aplicación Ahora</span>
+                <span>{busy ? 'Verificando…' : 'Instalar Aplicación Ahora'}</span>
               </button>
             ) : isIOS ? (
               <div className="p-3.5 bg-slate-900 rounded-xl border border-slate-800 text-xs space-y-2 text-slate-300">
@@ -124,16 +149,25 @@ export const InstallAppModal: React.FC<Props> = ({
             </div>
 
             <button
-              onClick={() => {
-                onDownloadHtml();
-                onClose();
-              }}
-              className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold text-xs shadow-md flex items-center justify-center gap-2 transition cursor-pointer"
+              onClick={handleDownloadClick}
+              disabled={busy}
+              className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold text-xs shadow-md flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
             >
               <Download className="w-4 h-4 text-emerald-400" />
               <span>Descargar Vial_interactivo_Ley769.html</span>
             </button>
           </div>
+
+          <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-400 flex items-center justify-between gap-3">
+            <span>Dispositivo detectado: <span className="font-mono text-emerald-300">{deviceId.slice(0, 13)}…</span></span>
+            <span className="text-slate-500">Autorización docente requerida</span>
+          </div>
+
+          {error && (
+            <p className="p-3 rounded-xl bg-red-950/60 border border-red-800/60 text-red-300 text-xs font-bold text-center">
+              {error}
+            </p>
+          )}
 
           {/* Option 3: QR Code to Install on Phone */}
           <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 flex items-center gap-4">

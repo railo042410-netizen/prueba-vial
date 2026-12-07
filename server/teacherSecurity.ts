@@ -3,8 +3,10 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import {
   canTransition,
+  createInstallGrant,
   generateRoomPin,
   newSalt,
+  signPayload,
   passwordMatches,
   RateLimiter,
   sanitizeQuiz,
@@ -73,6 +75,7 @@ const sessionSecret = configuredSecret || (process.env.NODE_ENV === 'production'
 const revokedJti = new Set<string>();
 const loginLimiter = new RateLimiter(5, 10 * 60 * 1000);
 const actionLimiter = new RateLimiter(30, 60 * 1000);
+const installLimiter = new RateLimiter(10, 60 * 1000);
 const auditLog: AuditRecord[] = [];
 export const teacherRooms = new Map<string, TeacherRoom>();
 
@@ -190,6 +193,35 @@ export function createTeacherRouter(): Router {
 
   router.get('/me', requireTeacher, (req, res) => {
     res.json({ teacher: (req as Request & { teacher?: TeacherClaims }).teacher });
+  });
+
+  // Autorización de instalación/descarga en un dispositivo nuevo.
+  // Devuelve solo material público firmado: nunca secretos ni credenciales.
+  router.post('/install/grant', requireTeacher, async (req, res) => {
+    const claims = (req as Request & { teacher?: TeacherClaims }).teacher!;
+    const scope = req.body?.scope === 'html' ? 'html' : 'pwa';
+    const deviceId = typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)) {
+      await appendAudit(claims.sub, '—', `install.${scope}`, 'denegado', 'device_invalido');
+      res.status(400).json({ error: 'device_invalido' });
+      return;
+    }
+    const throttle = installLimiter.check(`${claims.sub}:${scope}`);
+    if (!throttle.allowed) {
+      res.setHeader('Retry-After', String(throttle.retryAfter));
+      await appendAudit(claims.sub, '—', `install.${scope}`, 'denegado', 'rate_limited');
+      res.status(429).json({ error: 'rate_limited', retryAfter: throttle.retryAfter });
+      return;
+    }
+    if (!sessionSecret) {
+      await appendAudit(claims.sub, '—', `install.${scope}`, 'denegado', 'sin_secreto');
+      res.status(503).json({ error: 'install_unavailable' });
+      return;
+    }
+    const grant = createInstallGrant(claims.sub, deviceId, scope);
+    const token = await signPayload(grant, sessionSecret);
+    await appendAudit(claims.sub, '—', `install.${scope}`, 'permitido', `${deviceId.slice(0, 10)} · ${grant.nonce}`);
+    res.json({ grant, token });
   });
 
   router.post('/rooms', requireTeacher, async (req, res) => {

@@ -21,6 +21,13 @@ Implementación de la skill `.opencode/skills/teacher-security/`.
 - `src/utils/syncChannel.ts`: inyecta `Authorization: Bearer <token>` en acciones de control y `token` en SSE del host.
 - Los alumnos siguen usando `join`/`answer`/SSE **sin cambios de latencia**.
 
+## Descarga / instalación en un dispositivo nuevo
+
+- `src/utils/installGuard.ts` intercepta **instalar PWA** y **descargar HTML**.
+- Con backend: `POST /api/teacher/install/grant` exige sesión docente, valida el `deviceId`, aplica rate limit (10/min) y devuelve un **grant público firmado** (`teacherId`, `deviceId`, `scope`, `iat`, `exp`, `nonce`). El HTML/PWA incluye solo ese material firmado (`window.__VIAL_INSTALL_GRANT__`), nunca secretos.
+- Cada intento se audita con resultado `permitido`/`denegado`; el modal muestra el dispositivo detectado.
+- Sin backend: el gate exige el código local y deja aviso explícito de que no hay autorización server-side.
+
 ## Configuración
 
 Copia `.env.example` a `.env.local` y ajusta:

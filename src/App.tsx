@@ -13,6 +13,7 @@ import { getSingleHtmlContent } from './utils/generateSingleHtml';
 import { InstallAppModal } from './components/InstallAppModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TeacherGate } from './components/TeacherGate';
+import { authorizeInstall } from './utils/installGuard';
 import { Smartphone, Monitor, Columns, Download } from 'lucide-react';
 
 function computePublicBaseUrl(): string {
@@ -202,18 +203,28 @@ export default function App() {
     setPlayers((prev) => prev.filter((p) => p.id !== id));
   };
 
-  // Export standalone single HTML
-  const handleExportHtml = () => {
-    const html = getSingleHtmlContent();
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'Vial_interactivo_Ley769.html';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  // Export standalone single HTML — solo tras autorización docente del dispositivo
+  const handleExportHtml = async () => {
+    try {
+      const auth = await authorizeInstall('html');
+      const html = getSingleHtmlContent(auth.grant ? {
+        ...auth.grant,
+        token: auth.token,
+        deviceId: auth.deviceId,
+        local: auth.local,
+      } : { local: true, deviceId: auth.deviceId });
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Vial_interactivo_Ley769.html';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo autorizar la descarga.');
+    }
   };
 
   // Connect syncBus to Host PIN and listen for student events

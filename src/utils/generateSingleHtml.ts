@@ -9,7 +9,11 @@ const STANDALONE_COLORS: Record<ShapeType, string> = {
   diamond: 'bg-emerald-600',
 };
 
-export function getSingleHtmlContent(): string {
+export function getSingleHtmlContent(installGrant?: Record<string, unknown> | null): string {
+  // Solo material público firmado: nunca secretos, correos ni contraseñas.
+  const installMeta = installGrant
+    ? `<script>window.__VIAL_INSTALL_GRANT__ = ${JSON.stringify(installGrant)};</script>`
+    : '';
   // The standalone export always uses the same 45-question bank as the app.
   const standaloneQuestions = DEFAULT_QUESTIONS.map((q) => ({
     id: q.id,
@@ -32,6 +36,7 @@ export function getSingleHtmlContent(): string {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vial interactivo - Ley 769 de 2002</title>
+  ${installMeta}
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>

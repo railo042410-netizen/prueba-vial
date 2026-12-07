@@ -8,6 +8,7 @@ const files = [
   'src/utils/teacherSecurity.ts',
   'server/teacherSecurity.ts',
   'src/components/TeacherGate.tsx',
+  'src/utils/installGuard.ts',
   'tests/teacherSecurity.test.ts',
   'SECURITY_TEACHER.md',
 ];
@@ -35,6 +36,9 @@ const patterns = [
   ['PIN seguro', /generateRoomPin/.test(server)],
   ['gate en la app', /TeacherGate/.test(app)],
   ['token en eventos', /teacherSessionToken/.test(sync)],
+  ['gate de instalación', /authorizeInstall/.test(contents.get('src/utils/installGuard.ts') || '')],
+  ['grant firmado en servidor', /install\/grant/.test(server) && /signPayload/.test(server)],
+  ['grant público en HTML', /__VIAL_INSTALL_GRANT__/.test(contents.get('src/utils/generateSingleHtml.ts') || fs.readFileSync(path.join(root, 'src/utils/generateSingleHtml.ts'), 'utf8'))],
 ];
 for (const [name, ok] of patterns) {
   console.log(`${ok ? '✓' : '✗'} ${name}`);

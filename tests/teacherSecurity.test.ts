@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canTransition,
+  createInstallGrant,
   generateRoomPin,
   hashPassword,
   newSalt,
@@ -9,7 +10,9 @@ import {
   RateLimiter,
   sanitizeQuiz,
   sealAudit,
+  signPayload,
   signTeacherToken,
+  verifyPayload,
   verifyAuditChain,
   verifyTeacherToken,
   type TeacherClaims,
@@ -120,6 +123,22 @@ test('auditoría: cadena válida y detección de manipulación', async () => {
   );
   assert.equal(await verifyAuditChain([first, second]), true);
   assert.equal(await verifyAuditChain([first, { ...second, detail: 'alterado' }]), false);
+});
+
+test('grant de instalación: payload público firmado, expiración por alcance y sin secretos', async () => {
+  const now = Date.now();
+  const pwa = createInstallGrant('docente-1', 'device-12345678', 'pwa', now);
+  const html = createInstallGrant('docente-1', 'device-12345678', 'html', now);
+  assert.equal(pwa.scope, 'pwa');
+  assert.equal(html.scope, 'html');
+  assert.ok(html.exp - now > pwa.exp - now);
+  const token = await signPayload(html, secret);
+  const decoded = await verifyPayload<typeof html>(token, secret);
+  assert.equal(decoded?.teacherId, 'docente-1');
+  assert.equal(decoded?.deviceId, 'device-12345678');
+  assert.equal(await verifyPayload(token, 'otro-secreto'), null);
+  assert.ok(!JSON.stringify(html).includes('password'));
+  assert.ok(!JSON.stringify(html).includes('secret'));
 });
 
 test('contraseña: hash con salt y comparación robusta', async () => {

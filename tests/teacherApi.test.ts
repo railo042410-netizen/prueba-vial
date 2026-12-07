@@ -136,4 +136,47 @@ await test('auditoría: entradas con resultado y cadena verificable', async () =
   assert.ok(audit.body.entries.some((e: { action: string }) => e.action === 'login'));
 });
 
+await test('instalación en dispositivo nuevo: 401 sin sesión, 400 dispositivo inválido y grant firmado', async () => {
+  const noAuth = await call('/api/teacher/install/grant', {
+    method: 'POST', body: JSON.stringify({ scope: 'pwa', deviceId: 'device-12345678' }),
+  });
+  assert.equal(noAuth.status, 401);
+
+  const login = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'docente@cea.edu.co', password: 'ClaveDocente123' }),
+  });
+  const auth = { Authorization: `Bearer ${login.body.token}` };
+
+  const badDevice = await call('/api/teacher/install/grant', {
+    method: 'POST', headers: auth, body: JSON.stringify({ scope: 'pwa', deviceId: 'x' }),
+  });
+  assert.equal(badDevice.status, 400);
+
+  const ok = await call('/api/teacher/install/grant', {
+    method: 'POST', headers: auth, body: JSON.stringify({ scope: 'html', deviceId: 'device-12345678' }),
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.grant.scope, 'html');
+  assert.equal(ok.body.grant.deviceId, 'device-12345678');
+  const { verifyPayload } = await import('../src/utils/teacherSecurity');
+  const decoded = await verifyPayload<{ nonce: string }>(ok.body.token, secret);
+  assert.equal(decoded?.nonce, ok.body.grant.nonce);
+});
+
+await test('auditoría registra instalaciones permitidas y denegadas', async () => {
+  const login = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'docente@cea.edu.co', password: 'ClaveDocente123' }),
+  });
+  const auth = { Authorization: `Bearer ${login.body.token}` };
+  const room = await call('/api/teacher/rooms', {
+    method: 'POST', headers: auth, body: JSON.stringify({ title: 'Sala D' }),
+  });
+  const audit = await call(`/api/teacher/rooms/${room.body.room.roomId}/audit`, { headers: auth });
+  const installEvents = audit.body.entries.filter((e: { action: string }) => e.action.startsWith('install.'));
+  assert.ok(installEvents.some((e: { result: string }) => e.result === 'permitido'));
+  assert.ok(installEvents.some((e: { result: string }) => e.result === 'denegado'));
+});
+
 await new Promise<void>((resolve) => server.close(() => resolve()));

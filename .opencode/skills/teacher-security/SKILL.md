@@ -12,12 +12,14 @@ Skill de cumplimiento para el rol **docente/anfitrión**. Se activa siempre que 
 4. **Eventos en tiempo real:** el SSE acepta un `token` docente y lo valida; el cliente envía el token en `POST /api/game/stage` y `/api/game/score`. Los alumnos no envían credenciales de docente.
 5. **Higiene:** se sanitizan títulos, enunciados, opciones y configuraciones (`sanitizeText`, `sanitizeQuiz`). No se exponen respuestas correctas antes de `finished`.
 6. **Auditoría:** cada acción sensible se registra con `at`, `teacherId`, `roomId`, `action`, `result` (`permitido`/`denegado`) y cadena `hash`/`prevHash`.
+7. **Descarga / instalación en dispositivo nuevo:** antes de instalar la PWA o descargar el HTML autónomo se exige sesión docente y se emite un **grant público firmado** ligado al `deviceId` (`POST /api/teacher/install/grant`), con rate limit y auditoría. El HTML/PWA solo contiene material público (sin secretos, correos ni contraseñas).
 
 ## Flujo de verificación (Compliance Gate)
 
 - `src/components/TeacherGate.tsx` detecta si existe backend (`/api/health` con JSON). Si lo hay, exige login; si no, muestra aviso de modo estático y exige código local (solo UX).
 - `TeacherGate` guarda el token en `sessionStorage` y lo inyecta en `syncChannel` para las acciones de control.
 - Antes de despachar, el profesor debe completar el gate; la interfaz de control queda bloqueada hasta entonces.
+- `src/utils/installGuard.ts` aplica el gate a **instalar PWA** y **descargar HTML**: con backend pide un grant firmado; sin backend usa el código local y registra la limitación. `InstallAppModal` muestra el dispositivo detectado y bloquea ambos botones hasta la autorización.
 
 ## Comandos
 
@@ -46,3 +48,4 @@ Para generar un hash de docente: `node --import tsx scripts/hash-teacher-passwor
 - Permitir `finished → active`.
 - Dar por válido un token sin verificar `exp`, `role` y propiedad de la sala.
 - Creer que el gate del cliente sustituye al servidor en el despliegue estático.
+- Incluir `TEACHER_SESSION_SECRET`, correos o contraseñas dentro del HTML descargable o de la PWA (solo el grant público firmado).

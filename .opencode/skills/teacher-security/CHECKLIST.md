@@ -26,6 +26,13 @@ Marcar antes de cualquier cambio que toque autenticación, salas, control de jue
 - [ ] Respuestas correctas ocultas hasta `finished`.
 - [ ] Rate limit en creación de sala y acciones sensibles.
 
+## Descarga / instalación en dispositivo nuevo
+- [ ] Instalar PWA y descargar HTML pasan por `authorizeInstall(scope)`.
+- [ ] Con backend: endpoint `/api/teacher/install/grant` exige sesión docente, valida `deviceId`, aplica rate limit y audita permitido/denegado.
+- [ ] El grant es público y firmado (`nonce`, `deviceId`, `scope`, `exp`); no incluye secretos ni credenciales.
+- [ ] El HTML/PWA generado no contiene `TEACHER_SESSION_SECRET`, correos ni contraseñas.
+- [ ] Sin backend, el gate local avisa explícitamente que no hay autorización server-side.
+
 ## Auditoría y verificación
 - [ ] Eventos con `at`, `teacherId`, `roomId`, `action`, `result`.
 - [ ] Cadena `hash`/`prevHash` verificable.

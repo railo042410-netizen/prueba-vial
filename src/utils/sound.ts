@@ -24,12 +24,14 @@ class SoundSynthesizer {
   }
 
   public toggleMute(): boolean {
-    this.enabled = !this.enabled;
-    localStorage.setItem('vialkahoot_muted', (!this.enabled).toString());
-    if (this.enabled) {
-      this.playChime();
-    }
+    this.setEnabled(!this.enabled);
     return this.enabled;
+  }
+
+  public setEnabled(value: boolean) {
+    this.enabled = value;
+    localStorage.setItem('vialkahoot_muted', (!value).toString());
+    if (value) this.playChime();
   }
 
   public playTick(urgent = false) {

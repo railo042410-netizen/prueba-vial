@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Question } from '../types/game';
-import { FastForward, Volume2, VolumeX, LogOut, AlertTriangle, Clock } from 'lucide-react';
+import { FastForward, Volume2, VolumeX, LogOut, AlertTriangle, Clock, AudioLines } from 'lucide-react';
 import { soundManager } from '../utils/sound';
+import { speechManager } from '../utils/speech';
 
 interface Props {
   question: Question;
@@ -13,6 +14,8 @@ interface Props {
   onSkipTime: () => void;
   onCancelGame: () => void;
   onAddTime?: (seconds: number) => void;
+  isSpeechActive?: boolean;
+  onSpeechActive?: (active: boolean) => void;
 }
 
 export const HostQuestion: React.FC<Props> = ({
@@ -25,8 +28,14 @@ export const HostQuestion: React.FC<Props> = ({
   onSkipTime,
   onCancelGame,
   onAddTime,
+  isSpeechActive,
+  onSpeechActive,
 }) => {
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(() => speechManager.isEnabled);
+  const questionRef = useRef(question);
+  questionRef.current = question;
+  const speechGenRef = useRef(0);
   const timeLimit = question.timeLimit || 20;
   const progressPercent = Math.max(0, Math.min(100, (timeRemaining / timeLimit) * 100));
 
@@ -38,6 +47,39 @@ export const HostQuestion: React.FC<Props> = ({
       soundManager.playTick(false);
     }
   }, [timeRemaining]);
+
+  const readQuestion = useCallback(() => {
+    if (!speechManager.isEnabled) return;
+    const gen = ++speechGenRef.current;
+    onSpeechActive?.(true);
+    void speechManager.speakQuestion(questionRef.current).finally(() => {
+      if (gen === speechGenRef.current) onSpeechActive?.(false);
+    });
+  }, [onSpeechActive]);
+
+  useEffect(() => {
+    if (!voiceEnabled) {
+      speechManager.cancel();
+      return;
+    }
+    readQuestion();
+    return () => {
+      speechGenRef.current += 1;
+      speechManager.cancel();
+      onSpeechActive?.(false);
+    };
+  }, [question.id, voiceEnabled, readQuestion]);
+
+  const handleToggleVoice = () => {
+    const enabled = speechManager.toggle();
+    soundManager.setEnabled(enabled);
+    setVoiceEnabled(enabled);
+    if (!enabled) {
+      speechGenRef.current += 1;
+      speechManager.cancel();
+      onSpeechActive?.(false);
+    }
+  };
 
   const isUrgent = timeRemaining <= 5;
 
@@ -63,6 +105,33 @@ export const HostQuestion: React.FC<Props> = ({
             </span>
             <span className="text-xs text-slate-500">/ {totalPlayers}</span>
           </div>
+
+          {/* Read question aloud */}
+          {voiceEnabled && (
+            <button
+              onClick={readQuestion}
+              disabled={isSpeechActive}
+              className="flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-emerald-300 rounded-xl text-xs font-bold border border-emerald-500/40 transition shadow-sm disabled:opacity-50"
+              title="Repetir lectura de la pregunta y las opciones"
+            >
+              <AudioLines className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">Escuchar</span>
+            </button>
+          )}
+
+          {/* Audio on/off */}
+          <button
+            onClick={handleToggleVoice}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black border transition shadow-sm ${
+              voiceEnabled
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-400'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-700'
+            }`}
+            title={voiceEnabled ? 'Desactivar voz y sonidos' : 'Activar voz y sonidos'}
+          >
+            {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            <span className="hidden sm:inline">{voiceEnabled ? 'Audio activado' : 'Audio desactivado'}</span>
+          </button>
 
           {/* Add 10 seconds button for Teacher */}
           {onAddTime && (
@@ -96,12 +165,6 @@ export const HostQuestion: React.FC<Props> = ({
             <span className="hidden sm:inline">Cancelar Prueba</span>
           </button>
 
-          <button
-            onClick={() => soundManager.toggleMute()}
-            className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
-          >
-            {soundManager.enabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          </button>
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { synthesizeSpeech, sanitizeText, sanitizeVoice } from './server/tts';
 import {
   createTeacherRouter,
   finalizeTeacherInit,
@@ -100,6 +101,24 @@ async function startServer() {
       appUrl: rawUrl,
       rawUrl,
     });
+  });
+
+  // Neural female voice for question narration (local dev / Express)
+  app.get('/api/tts', async (req, res) => {
+    const text = sanitizeText((req.query.text as string) || '');
+    const voice = sanitizeVoice((req.query.voice as string) || '');
+    if (!text) {
+      return res.status(400).json({ error: 'Texto requerido' });
+    }
+    try {
+      const audio = await synthesizeSpeech(text, voice);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', String(audio.length));
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(audio);
+    } catch {
+      res.status(502).json({ error: 'No se pudo generar la voz' });
+    }
   });
 
   // Get current game session info

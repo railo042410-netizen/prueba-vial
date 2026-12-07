@@ -74,6 +74,10 @@ export default function App() {
   );
   const [teacherReady, setTeacherReady] = useState(false);
   const handleTeacherReady = useCallback(() => setTeacherReady(true), []);
+  const handleSpeechActive = useCallback((active: boolean) => {
+    isSpeechActiveRef.current = active;
+    setIsSpeechActive(active);
+  }, []);
   const [dualView, setDualView] = useState(false);
 
   // --- HOST STATE ---
@@ -89,6 +93,8 @@ export default function App() {
   const [stage, setStage] = useState<GameStage>('lobby');
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [timeRemaining, setTimeRemaining] = useState(20);
+  const [isSpeechActive, setIsSpeechActive] = useState(false);
+  const isSpeechActiveRef = useRef(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const playersRef = useRef(players);
   playersRef.current = players;
@@ -375,6 +381,8 @@ export default function App() {
   useEffect(() => {
     if (stage !== 'question') {
       if (timerRef.current) clearInterval(timerRef.current);
+      isSpeechActiveRef.current = false;
+      setIsSpeechActive(false);
       return;
     }
 
@@ -416,6 +424,7 @@ export default function App() {
     });
 
     timerRef.current = setInterval(() => {
+      if (isSpeechActiveRef.current) return;
       setTimeRemaining((prev) => {
         if (prev <= 1) {
           if (timerRef.current) clearInterval(timerRef.current);
@@ -621,6 +630,8 @@ export default function App() {
                 totalAnswers={totalAnswers}
                 totalPlayers={players.length}
                 onSkipTime={handleTimeUp}
+                isSpeechActive={isSpeechActive}
+                onSpeechActive={handleSpeechActive}
                 onCancelGame={handleBackToLobby}
                 onAddTime={handleAddTime}
               />
@@ -695,6 +706,8 @@ export default function App() {
               totalAnswers={totalAnswers}
               totalPlayers={players.length}
               onSkipTime={handleTimeUp}
+              isSpeechActive={isSpeechActive}
+              onSpeechActive={handleSpeechActive}
               onCancelGame={handleBackToLobby}
               onAddTime={handleAddTime}
             />

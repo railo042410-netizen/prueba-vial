@@ -459,10 +459,10 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
             <p className="text-sm text-slate-400">
               Has seleccionado:{' '}
               <span className="font-bold text-amber-400 uppercase">
-                {selectedShape === 'triangle' && '🏍️ Motocicleta (Rojo)'}
-                {selectedShape === 'square' && '🚗 Automóvil (Azul)'}
-                {selectedShape === 'circle' && '🚌 Bus (Amarillo)'}
-                {selectedShape === 'diamond' && '🚛 Camión (Verde)'}
+                {selectedShape === 'triangle' && 'Opción A (Roja)'}
+                {selectedShape === 'square' && 'Opción B (Azul)'}
+                {selectedShape === 'circle' && 'Opción C (Amarilla)'}
+                {selectedShape === 'diamond' && 'Opción D (Verde)'}
               </span>
             </p>
             <p className="text-xs text-slate-500 animate-pulse">
@@ -470,58 +470,38 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
             </p>
           </div>
         ) : (
-          /* 4 Giant Tactile Vehicle Buttons (Motocicleta, Automóvil, Bus, Camión) */
+          /* 4 Giant Tactile Buttons labeled A, B, C, D */
           <div className="my-auto grid grid-cols-2 gap-3 w-full max-w-md mx-auto aspect-square p-1">
-            {/* 1. Motocicleta (Rojo) */}
+            {/* A - Roja */}
             <button
               onClick={() => handleAnswer('triangle')}
               className="rounded-3xl bg-gradient-to-br from-red-500 to-rose-700 active:scale-95 transition-all flex flex-col items-center justify-center shadow-xl shadow-red-950/40 border-2 border-red-400/40 hover:brightness-110 cursor-pointer p-4 group"
             >
-              <span className="text-6xl sm:text-7xl group-hover:scale-110 transition-transform drop-shadow">
-                🏍️
-              </span>
-              <span className="mt-2 text-sm sm:text-base font-black text-white uppercase tracking-wider drop-shadow-md">
-                Motocicleta
-              </span>
+              <span className="text-6xl sm:text-7xl font-black group-hover:scale-110 transition-transform drop-shadow">A</span>
             </button>
 
-            {/* 2. Automóvil (Azul) */}
+            {/* B - Azul */}
             <button
               onClick={() => handleAnswer('square')}
               className="rounded-3xl bg-gradient-to-br from-blue-500 to-indigo-700 active:scale-95 transition-all flex flex-col items-center justify-center shadow-xl shadow-blue-950/40 border-2 border-blue-400/40 hover:brightness-110 cursor-pointer p-4 group"
             >
-              <span className="text-6xl sm:text-7xl group-hover:scale-110 transition-transform drop-shadow">
-                🚗
-              </span>
-              <span className="mt-2 text-sm sm:text-base font-black text-white uppercase tracking-wider drop-shadow-md">
-                Automóvil
-              </span>
+              <span className="text-6xl sm:text-7xl font-black group-hover:scale-110 transition-transform drop-shadow">B</span>
             </button>
 
-            {/* 3. Bus (Amarillo) */}
+            {/* C - Amarilla */}
             <button
               onClick={() => handleAnswer('circle')}
               className="rounded-3xl bg-gradient-to-br from-amber-400 to-yellow-600 active:scale-95 transition-all flex flex-col items-center justify-center shadow-xl shadow-amber-950/40 border-2 border-yellow-300/40 hover:brightness-110 cursor-pointer p-4 group"
             >
-              <span className="text-6xl sm:text-7xl group-hover:scale-110 transition-transform drop-shadow">
-                🚌
-              </span>
-              <span className="mt-2 text-sm sm:text-base font-black text-slate-950 uppercase tracking-wider drop-shadow-sm font-black">
-                Bus
-              </span>
+              <span className="text-6xl sm:text-7xl font-black text-slate-950 group-hover:scale-110 transition-transform drop-shadow-sm">C</span>
             </button>
 
-            {/* 4. Camión (Verde) */}
+            {/* D - Verde */}
             <button
               onClick={() => handleAnswer('diamond')}
               className="rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-700 active:scale-95 transition-all flex flex-col items-center justify-center shadow-xl shadow-emerald-950/40 border-2 border-emerald-400/40 hover:brightness-110 cursor-pointer p-4 group"
             >
-              <span className="text-6xl sm:text-7xl group-hover:scale-110 transition-transform drop-shadow">
-                🚛
-              </span>
-              <span className="mt-2 text-sm sm:text-base font-black text-white uppercase tracking-wider drop-shadow-md">
-                Camión
-              </span>
+              <span className="text-6xl sm:text-7xl font-black group-hover:scale-110 transition-transform drop-shadow">D</span>
             </button>
           </div>
         )}

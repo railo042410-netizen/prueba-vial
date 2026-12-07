@@ -560,20 +560,16 @@ export function getSingleHtmlContent(installGrant?: Record<string, unknown> | nu
             \` : \`
               <div class="grid grid-cols-2 gap-3 aspect-square">
                 <button onclick="studentAnswer('triangle')" class="btn-shape rounded-3xl bg-red-600 text-white flex flex-col items-center justify-center shadow-xl p-3">
-                  <span class="text-6xl">🏍️</span>
-                  <span class="text-xs font-black uppercase tracking-wider mt-1 text-white">Motocicleta</span>
+                  <span class="text-6xl font-black">A</span>
                 </button>
                 <button onclick="studentAnswer('square')" class="btn-shape rounded-3xl bg-blue-600 text-white flex flex-col items-center justify-center shadow-xl p-3">
-                  <span class="text-6xl">🚗</span>
-                  <span class="text-xs font-black uppercase tracking-wider mt-1 text-white">Automóvil</span>
+                  <span class="text-6xl font-black">B</span>
                 </button>
                 <button onclick="studentAnswer('circle')" class="btn-shape rounded-3xl bg-amber-500 text-slate-950 flex flex-col items-center justify-center shadow-xl p-3">
-                  <span class="text-6xl">🚌</span>
-                  <span class="text-xs font-black uppercase tracking-wider mt-1 text-slate-950">Bus</span>
+                  <span class="text-6xl font-black">C</span>
                 </button>
                 <button onclick="studentAnswer('diamond')" class="btn-shape rounded-3xl bg-emerald-600 text-white flex flex-col items-center justify-center shadow-xl p-3">
-                  <span class="text-6xl">🚛</span>
-                  <span class="text-xs font-black uppercase tracking-wider mt-1 text-white">Camión</span>
+                  <span class="text-6xl font-black">D</span>
                 </button>
               </div>
             \`}
@@ -758,7 +754,7 @@ export function getSingleHtmlContent(installGrant?: Record<string, unknown> | nu
                   <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-300 pt-1">
                     \${q.options.map(o => \`
                       <div class="p-1 rounded \${o.shape === q.correctShape ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 font-bold' : 'bg-slate-900 text-slate-400'}">
-                        \${o.shape === 'triangle' ? '🏍️' : o.shape === 'square' ? '🚗' : o.shape === 'circle' ? '🚌' : '🚛'} \${o.text} \${o.shape === q.correctShape ? '✓' : ''}
+                        \${o.shape === 'triangle' ? 'A' : o.shape === 'square' ? 'B' : o.shape === 'circle' ? 'C' : 'D'} \${o.text} \${o.shape === q.correctShape ? '✓' : ''}
                       </div>
                     \`).join('')}
                   </div>
@@ -788,9 +784,9 @@ export function getSingleHtmlContent(installGrant?: Record<string, unknown> | nu
       
       for (let i = 0; i < q.options.length; i++) {
         const opt = q.options[i];
-        const optLabel = opt.shape === 'triangle' ? '🏍️ ▲ Motocicleta (Rojo)' :
-                         opt.shape === 'square' ? '🚗 ■ Automóvil (Azul)' :
-                         opt.shape === 'circle' ? '🚌 ● Bus (Amarillo)' : '🚛 ◆ Camión (Verde)';
+        const optLabel = opt.shape === 'triangle' ? 'A (Roja)' :
+                         opt.shape === 'square' ? 'B (Azul)' :
+                         opt.shape === 'circle' ? 'C (Amarilla)' : 'D (Verde)';
         const newOpt = prompt('Editar texto de ' + optLabel + ':', opt.text);
         if (newOpt !== null && newOpt.trim()) {
           opt.text = newOpt.trim();
@@ -799,7 +795,7 @@ export function getSingleHtmlContent(installGrant?: Record<string, unknown> | nu
 
       const shapes = ['triangle', 'square', 'circle', 'diamond'];
       const currentNum = shapes.indexOf(q.correctShape) + 1;
-      const correctNum = prompt('¿Cuál es la respuesta correcta? (1=Motocicleta, 2=Automóvil, 3=Bus, 4=Camión):', String(currentNum));
+      const correctNum = prompt('¿Cuál es la respuesta correcta? (1=A, 2=B, 3=C, 4=D):', String(currentNum));
       const parsedNum = parseInt(correctNum, 10);
       if (!isNaN(parsedNum) && parsedNum >= 1 && parsedNum <= 4) {
         q.correctShape = shapes[parsedNum - 1];

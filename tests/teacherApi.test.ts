@@ -12,8 +12,8 @@ const otherSalt = newSalt();
 const otherHash = await hashPassword('OtraClave123', otherSalt);
 process.env.TEACHER_SESSION_SECRET = secret;
 process.env.TEACHERS_JSON = JSON.stringify([
-  { id: 'docente-1', email: 'docente@cea.edu.co', salt, hash, roomIds: ['room-a'] },
-  { id: 'docente-2', email: 'otro@cea.edu.co', salt: otherSalt, hash: otherHash, roomIds: ['room-b'] },
+  { id: 'docente-1', email: 'docente@cea.edu.co', salt, hash, roomIds: ['room-a'], role: 'master' },
+  { id: 'docente-2', email: 'otro@cea.edu.co', salt: otherSalt, hash: otherHash, roomIds: ['room-b'], role: 'teacher' },
 ]);
 
 const { createTeacherRouter, finalizeTeacherInit, requireGameControl } = await import('../server/teacherSecurity');
@@ -51,7 +51,7 @@ await test('login: credenciales inválidas 401 y correctas 200 con token firmado
   });
   assert.equal(ok.status, 200);
   assert.ok(ok.body.token);
-  assert.equal(ok.body.claims.role, 'teacher');
+  assert.equal(ok.body.claims.role, 'master');
 });
 
 await test('RBAC: sin token 401; token de otro docente no puede usar la sala 403', async () => {
@@ -177,6 +177,66 @@ await test('auditoría registra instalaciones permitidas y denegadas', async () 
   const installEvents = audit.body.entries.filter((e: { action: string }) => e.action.startsWith('install.'));
   assert.ok(installEvents.some((e: { result: string }) => e.result === 'permitido'));
   assert.ok(installEvents.some((e: { result: string }) => e.result === 'denegado'));
+});
+
+await test('subcuentas: la maestra crea, activa/desactiva y un docente normal no puede administrarlas', async () => {
+  const master = await call('/api/teacher/login', {
+    method: 'POST', body: JSON.stringify({ email: 'docente@cea.edu.co', password: 'ClaveDocente123' }),
+  });
+  const masterAuth = { Authorization: `Bearer ${master.body.token}` };
+  const normal = await call('/api/teacher/login', {
+    method: 'POST', body: JSON.stringify({ email: 'otro@cea.edu.co', password: 'OtraClave123' }),
+  });
+  const normalAuth = { Authorization: `Bearer ${normal.body.token}` };
+
+  const denied = await call('/api/teacher/subaccounts', { headers: normalAuth });
+  assert.equal(denied.status, 403);
+
+  const created = await call('/api/teacher/subaccounts', {
+    method: 'POST', headers: masterAuth,
+    body: JSON.stringify({ label: 'Instructor Norte', email: 'sub1@cea.edu.co', password: 'ClaveSub123', deviceLimit: 2 }),
+  });
+  assert.equal(created.status, 201);
+  assert.match(created.body.subaccount.code, /^SUB-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  assert.equal(created.body.subaccount.status, 'active');
+  const subId = created.body.subaccount.id;
+
+  const listed = await call('/api/teacher/subaccounts', { headers: masterAuth });
+  assert.equal(listed.status, 200);
+  assert.ok(listed.body.subaccounts.some((s: { id: string }) => s.id === subId));
+
+  const subLogin = await call('/api/teacher/login', {
+    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123' }),
+  });
+  assert.equal(subLogin.status, 200);
+  assert.equal(subLogin.body.claims.role, 'teacher');
+
+  const deactivated = await call(`/api/teacher/subaccounts/${subId}/deactivate`, { method: 'POST', headers: masterAuth });
+  assert.equal(deactivated.status, 200);
+  assert.equal(deactivated.body.subaccount.status, 'inactive');
+
+  const blockedLogin = await call('/api/teacher/login', {
+    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123' }),
+  });
+  assert.equal(blockedLogin.status, 403);
+
+  const oldToken = await call('/api/teacher/me', { headers: { Authorization: `Bearer ${subLogin.body.token}` } });
+  assert.equal(oldToken.status, 401);
+
+  const notOwner = await call(`/api/teacher/subaccounts/${subId}/activate`, { method: 'POST', headers: normalAuth });
+  assert.equal(notOwner.status, 403);
+
+  const activated = await call(`/api/teacher/subaccounts/${subId}/activate`, { method: 'POST', headers: masterAuth });
+  assert.equal(activated.status, 200);
+  const loginAgain = await call('/api/teacher/login', {
+    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123' }),
+  });
+  assert.equal(loginAgain.status, 200);
+
+  const beforeCode = activated.body.subaccount.code;
+  const regenerated = await call(`/api/teacher/subaccounts/${subId}/code`, { method: 'POST', headers: masterAuth });
+  assert.equal(regenerated.status, 200);
+  assert.notEqual(regenerated.body.subaccount.code, beforeCode);
 });
 
 await new Promise<void>((resolve) => server.close(() => resolve()));

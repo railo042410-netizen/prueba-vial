@@ -28,6 +28,14 @@ Implementación de la skill `.opencode/skills/teacher-security/`.
 - Cada intento se audita con resultado `permitido`/`denegado`; el modal muestra el dispositivo detectado.
 - Sin backend: el gate exige el código local y deja aviso explícito de que no hay autorización server-side.
 
+## Cuenta maestra y subcuentas
+
+- La cuenta con `role: "master"` en `TEACHERS_JSON` (o la primera, por compatibilidad) administra subcuentas.
+- Endpoints maestros: `GET/POST /api/teacher/subaccounts`, `POST /api/teacher/subaccounts/:id/{activate|deactivate|code}`. Todos pasan por `requireTeacher` + `requireMaster`.
+- Cada subcuenta tiene correo/contraseña propios (hash PBKDF2), código `SUB-XXXX-XXXX`, `deviceLimit` y estado `active|inactive`.
+- **Desactivar** revoca todas las sesiones activas (`jti`) y bloquea el login; **activar** lo restaura. Regenerar código invalida el anterior para compartir.
+- En la interfaz, el botón **“Subcuentas”** solo aparece en el lobby de la cuenta maestra; permite crear, activar/desactivar y generar un código nuevo.
+
 ## Configuración
 
 Copia `.env.example` a `.env.local` y ajusta:

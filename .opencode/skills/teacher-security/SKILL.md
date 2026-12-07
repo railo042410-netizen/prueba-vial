@@ -13,6 +13,7 @@ Skill de cumplimiento para el rol **docente/anfitrión**. Se activa siempre que 
 5. **Higiene:** se sanitizan títulos, enunciados, opciones y configuraciones (`sanitizeText`, `sanitizeQuiz`). No se exponen respuestas correctas antes de `finished`.
 6. **Auditoría:** cada acción sensible se registra con `at`, `teacherId`, `roomId`, `action`, `result` (`permitido`/`denegado`) y cadena `hash`/`prevHash`.
 7. **Descarga / instalación en dispositivo nuevo:** antes de instalar la PWA o descargar el HTML autónomo se exige sesión docente y se emite un **grant público firmado** ligado al `deviceId` (`POST /api/teacher/install/grant`), con rate limit y auditoría. El HTML/PWA solo contiene material público (sin secretos, correos ni contraseñas).
+8. **Cuenta maestra → subcuentas:** el rol `master` crea subcuentas docentes con correo/contraseña propios y código `SUB-XXXX-XXXX`. Solo la maestra puede listarlas, crearlas, activarlas/desactivarlas y regenerar su código (`requireMaster`). Desactivar revoca **todas** las sesiones activas de esa subcuenta e impide nuevo login; un docente normal recibe `403`.
 
 ## Flujo de verificación (Compliance Gate)
 
@@ -34,7 +35,7 @@ npm run lint                       # tsc --noEmit
 | Variable | Uso |
 |---|---|
 | `TEACHER_SESSION_SECRET` | Secreto HMAC para firmar tokens (obligatorio en producción) |
-| `TEACHERS_JSON` | `[{id,email,salt,hash,roomIds}]` con `hash` PBKDF2 en base64 |
+| `TEACHERS_JSON` | `[{id,email,salt,hash,roomIds,role}]` con `role: "master"` para la cuenta maestra; `hash` PBKDF2 en base64 |
 | `DEV_TEACHER_EMAIL` / `DEV_TEACHER_PASSWORD` | Solo desarrollo local, se hashean al arrancar |
 | `TEACHER_LOGIN_MAX` / `TEACHER_LOGIN_WINDOW_MS` | Ajustes de rate limit (valores por defecto en el código) |
 

@@ -33,6 +33,14 @@ Marcar antes de cualquier cambio que toque autenticación, salas, control de jue
 - [ ] El HTML/PWA generado no contiene `TEACHER_SESSION_SECRET`, correos ni contraseñas.
 - [ ] Sin backend, el gate local avisa explícitamente que no hay autorización server-side.
 
+## Cuenta maestra y subcuentas
+- [ ] `TEACHERS_JSON` define al menos un `role: "master"`.
+- [ ] Solo endpoints con `requireMaster` crean/listan/activan/desactivan subcuentas y regeneran códigos.
+- [ ] Un docente normal que intente administrar subcuentas recibe `403`.
+- [ ] Al desactivar una subcuenta se revocan sus sesiones (`jti`) y se bloquea su login.
+- [ ] Las contraseñas de subcuentas se hashean con PBKDF2; el cliente nunca ve `hash`/`salt`.
+- [ ] La UI de “Subcuentas” solo aparece para la cuenta maestra.
+
 ## Auditoría y verificación
 - [ ] Eventos con `at`, `teacherId`, `roomId`, `action`, `result`.
 - [ ] Cadena `hash`/`prevHash` verificable.

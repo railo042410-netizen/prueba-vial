@@ -13,6 +13,7 @@ import { getSingleHtmlContent } from './utils/generateSingleHtml';
 import { InstallAppModal } from './components/InstallAppModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TeacherGate } from './components/TeacherGate';
+import { SubaccountsPanel } from './components/SubaccountsPanel';
 import { authorizeInstall } from './utils/installGuard';
 import { speechManager } from './utils/speech';
 import { Smartphone, Monitor, Columns, Download } from 'lucide-react';
@@ -74,8 +75,23 @@ export default function App() {
     paramRole === 'student' || Boolean(paramPin) ? 'student' : 'host'
   );
   const [teacherReady, setTeacherReady] = useState(false);
+  const [isMaster, setIsMaster] = useState(false);
+  const [isSubaccountsOpen, setIsSubaccountsOpen] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(() => speechManager.isEnabled);
   const handleTeacherReady = useCallback(() => setTeacherReady(true), []);
+
+  useEffect(() => {
+    if (!teacherReady) return;
+    const token = sessionStorage.getItem('vial_teacher_token');
+    if (!token) {
+      setIsMaster(false);
+      return;
+    }
+    void fetch('/api/teacher/me', { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setIsMaster(data?.teacher?.role === 'master'))
+      .catch(() => setIsMaster(false));
+  }, [teacherReady]);
   const handleToggleVoice = useCallback(() => {
     const enabled = speechManager.toggle();
     setVoiceEnabled(enabled);
@@ -625,6 +641,8 @@ export default function App() {
                 onUpdateBaseUrl={handleUpdateBaseUrl}
                 onOpenDualView={() => setDualView(true)}
                 onUpdateGlobalTime={handleUpdateGlobalTime}
+                isMaster={isMaster}
+                onOpenSubaccounts={() => setIsSubaccountsOpen(true)}
                 voiceEnabled={voiceEnabled}
                 onToggleVoice={handleToggleVoice}
               />
@@ -705,6 +723,8 @@ export default function App() {
               onUpdateBaseUrl={handleUpdateBaseUrl}
               onOpenDualView={() => setDualView(true)}
               onUpdateGlobalTime={handleUpdateGlobalTime}
+                isMaster={isMaster}
+                onOpenSubaccounts={() => setIsSubaccountsOpen(true)}
                 voiceEnabled={voiceEnabled}
                 onToggleVoice={handleToggleVoice}
             />
@@ -746,6 +766,8 @@ export default function App() {
           )}
         </>
       )}
+
+      <SubaccountsPanel isOpen={isSubaccountsOpen} onClose={() => setIsSubaccountsOpen(false)} />
 
       {/* Question Bank Manager Modal */}
       <QuestionManagerModal

@@ -39,6 +39,8 @@ const patterns = [
   ['gate de instalación', /authorizeInstall/.test(contents.get('src/utils/installGuard.ts') || '')],
   ['grant firmado en servidor', /install\/grant/.test(server) && /signPayload/.test(server)],
   ['grant público en HTML', /__VIAL_INSTALL_GRANT__/.test(contents.get('src/utils/generateSingleHtml.ts') || fs.readFileSync(path.join(root, 'src/utils/generateSingleHtml.ts'), 'utf8'))],
+  ['subcuentas con requireMaster', /subaccounts/.test(server) && /requireMaster/.test(server)],
+  ['UI de subcuentas', fs.existsSync(path.join(root, 'src/components/SubaccountsPanel.tsx'))],
 ];
 for (const [name, ok] of patterns) {
   console.log(`${ok ? '✓' : '✗'} ${name}`);

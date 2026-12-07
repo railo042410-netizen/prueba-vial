@@ -5,6 +5,7 @@ import {
   canTransition,
   createInstallGrant,
   generateRoomPin,
+  hashPassword,
   newSalt,
   signPayload,
   passwordMatches,
@@ -17,6 +18,7 @@ import {
   type AuditRecord,
   type RoomState,
   type TeacherClaims,
+  type TeacherRole,
 } from '../src/utils/teacherSecurity';
 
 interface TeacherConfig {
@@ -25,6 +27,18 @@ interface TeacherConfig {
   salt: string;
   hash: string;
   roomIds: string[];
+  role?: TeacherRole;
+}
+
+interface Subaccount {
+  id: string;
+  code: string;
+  masterId: string;
+  label: string;
+  status: 'active' | 'inactive';
+  deviceLimit: number;
+  roomIds: string[];
+  createdAt: number;
 }
 
 interface TeacherRoom {
@@ -45,11 +59,20 @@ function loadTeachers(): TeacherConfig[] {
     try {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed.filter(
+        const list: TeacherConfig[] = parsed.filter(
           (t): t is TeacherConfig =>
             t && typeof t.id === 'string' && typeof t.email === 'string' &&
             typeof t.salt === 'string' && typeof t.hash === 'string' && Array.isArray(t.roomIds)
-        );
+        ).map((t) => ({
+          ...t,
+          email: t.email.toLowerCase(),
+          role: t.role === 'master' ? 'master' : 'teacher',
+        }));
+        if (list.length > 0 && !list.some((t) => t.role === 'master')) {
+          list[0].role = 'master';
+          console.warn('No se definió role=master en TEACHERS_JSON; se usa la primera cuenta como maestra.');
+        }
+        return list;
       }
     } catch {
       console.warn('TEACHERS_JSON no es JSON válido; se ignoran las cuentas docentes.');
@@ -64,6 +87,7 @@ function loadTeachers(): TeacherConfig[] {
       salt: newSalt(),
       hash: '', // se calcula de forma diferida en initTeacherSecurity()
       roomIds: ['*'],
+      role: 'master',
     }];
   }
   return [];
@@ -78,6 +102,8 @@ const actionLimiter = new RateLimiter(30, 60 * 1000);
 const installLimiter = new RateLimiter(10, 60 * 1000);
 const auditLog: AuditRecord[] = [];
 export const teacherRooms = new Map<string, TeacherRoom>();
+const subaccounts = new Map<string, Subaccount>();
+const sessionJtiByTeacher = new Map<string, Set<string>>();
 
 async function initTeacherSecurity() {
   for (const teacher of teachers) {
@@ -124,6 +150,16 @@ export async function requireTeacher(req: Request, res: Response, next: NextFunc
   next();
 }
 
+export async function requireMaster(req: Request, res: Response, next: NextFunction) {
+  const claims = (req as Request & { teacher?: TeacherClaims }).teacher;
+  if (!claims || claims.role !== 'master') {
+    await appendAudit(claims?.sub || 'anónimo', '—', 'master.access', 'denegado', req.path);
+    res.status(403).json({ error: 'master_required' });
+    return;
+  }
+  next();
+}
+
 export async function requireRoomOwnership(req: Request, res: Response, next: NextFunction) {
   const claims = (req as Request & { teacher?: TeacherClaims }).teacher;
   let roomId = String(req.params.roomId || req.body?.roomId || '');
@@ -163,9 +199,15 @@ export function createTeacherRouter(): Router {
     }
     const teacher = teachers.find((t) => t.email === email);
     const valid = teacher ? await passwordMatches(password, teacher.salt, teacher.hash) : false;
+    const sub = teacher ? Array.from(subaccounts.values()).find((s) => s.id === teacher.id) : undefined;
     if (!teacher || !sessionSecret || !valid) {
       await appendAudit(teacher?.id || 'anónimo', '—', 'login', 'denegado', email);
       res.status(401).json({ error: 'invalid_credentials' });
+      return;
+    }
+    if (sub?.status === 'inactive') {
+      await appendAudit(teacher.id, '—', 'login', 'denegado', 'subaccount_inactive');
+      res.status(403).json({ error: 'subaccount_inactive' });
       return;
     }
     loginLimiter.reset(key);
@@ -173,13 +215,16 @@ export function createTeacherRouter(): Router {
     const claims: TeacherClaims = {
       sub: teacher.id,
       email: teacher.email,
-      role: 'teacher',
+      role: teacher.role === 'master' ? 'master' : 'teacher',
       roomIds: teacher.roomIds,
       iat: now,
       exp: now + 8 * 60 * 60 * 1000,
       jti: crypto.randomUUID(),
     };
     const token = await signTeacherToken(claims, sessionSecret);
+    const jtis = sessionJtiByTeacher.get(claims.sub) || new Set<string>();
+    jtis.add(claims.jti);
+    sessionJtiByTeacher.set(claims.sub, jtis);
     await appendAudit(teacher.id, '—', 'login', 'permitido', claims.jti);
     res.json({ token, claims });
   });
@@ -193,6 +238,101 @@ export function createTeacherRouter(): Router {
 
   router.get('/me', requireTeacher, (req, res) => {
     res.json({ teacher: (req as Request & { teacher?: TeacherClaims }).teacher });
+  });
+
+  // --- Cuenta maestra → subcuentas ---
+  const publicSub = (s: Subaccount) => ({
+    id: s.id, code: s.code, label: s.label, status: s.status,
+    deviceLimit: s.deviceLimit, roomIds: s.roomIds, createdAt: s.createdAt,
+  });
+
+  router.get('/subaccounts', requireTeacher, requireMaster, (req, res) => {
+    const claims = (req as Request & { teacher?: TeacherClaims }).teacher!;
+    const list = Array.from(subaccounts.values())
+      .filter((s) => s.masterId === claims.sub)
+      .map(publicSub);
+    res.json({ subaccounts: list });
+  });
+
+  router.post('/subaccounts', requireTeacher, requireMaster, async (req, res) => {
+    const claims = (req as Request & { teacher?: TeacherClaims }).teacher!;
+    const label = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 80) : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const deviceLimit = Math.min(5, Math.max(1, Number(req.body?.deviceLimit) || 1));
+    const roomIds = Array.isArray(req.body?.roomIds)
+      ? req.body.roomIds.filter((r: unknown) => typeof r === 'string').slice(0, 50)
+      : [];
+
+    if (!label || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8) {
+      await appendAudit(claims.sub, '—', 'subaccount.create', 'denegado', 'datos_invalidos');
+      res.status(400).json({ error: 'datos_invalidos' });
+      return;
+    }
+    if (teachers.some((t) => t.email === email)) {
+      await appendAudit(claims.sub, '—', 'subaccount.create', 'denegado', 'email_duplicado');
+      res.status(409).json({ error: 'email_duplicado' });
+      return;
+    }
+    const throttle = actionLimiter.check(`${claims.sub}:create-subaccount`);
+    if (!throttle.allowed) {
+      res.setHeader('Retry-After', String(throttle.retryAfter));
+      await appendAudit(claims.sub, '—', 'subaccount.create', 'denegado', 'rate_limited');
+      res.status(429).json({ error: 'rate_limited' });
+      return;
+    }
+
+    const id = `sub-${crypto.randomUUID()}`;
+    const code = `SUB-${crypto.randomUUID().replace(/-/g, '').slice(0, 4).toUpperCase()}-${crypto.randomUUID().replace(/-/g, '').slice(0, 4).toUpperCase()}`;
+    const salt = newSalt();
+    const hash = await hashPassword(password, salt);
+    teachers.push({ id, email, salt, hash, roomIds, role: 'teacher' });
+    const sub: Subaccount = {
+      id, code, masterId: claims.sub, label, status: 'active', deviceLimit, roomIds, createdAt: Date.now(),
+    };
+    subaccounts.set(id, sub);
+    await appendAudit(claims.sub, id, 'subaccount.create', 'permitido', `${code} · ${email}`);
+    res.status(201).json({ subaccount: publicSub(sub) });
+  });
+
+  function findOwnedSub(req: Request, res: Response): Subaccount | null {
+    const claims = (req as Request & { teacher?: TeacherClaims }).teacher!;
+    const sub = subaccounts.get(req.params.id);
+    if (!sub || sub.masterId !== claims.sub) {
+      void appendAudit(claims.sub, req.params.id || '—', 'subaccount.access', 'denegado', 'not_owner');
+      res.status(403).json({ error: 'not_owner' });
+      return null;
+    }
+    return sub;
+  }
+
+  router.post('/subaccounts/:id/deactivate', requireTeacher, requireMaster, async (req, res) => {
+    const sub = findOwnedSub(req, res);
+    if (!sub) return;
+    sub.status = 'inactive';
+    const jtis = sessionJtiByTeacher.get(sub.id);
+    if (jtis) {
+      jtis.forEach((jti) => revokedJti.add(jti));
+      sessionJtiByTeacher.delete(sub.id);
+    }
+    await appendAudit((req as Request & { teacher?: TeacherClaims }).teacher!.sub, sub.id, 'subaccount.deactivate', 'permitido', sub.code);
+    res.json({ subaccount: publicSub(sub) });
+  });
+
+  router.post('/subaccounts/:id/activate', requireTeacher, requireMaster, async (req, res) => {
+    const sub = findOwnedSub(req, res);
+    if (!sub) return;
+    sub.status = 'active';
+    await appendAudit((req as Request & { teacher?: TeacherClaims }).teacher!.sub, sub.id, 'subaccount.activate', 'permitido', sub.code);
+    res.json({ subaccount: publicSub(sub) });
+  });
+
+  router.post('/subaccounts/:id/code', requireTeacher, requireMaster, async (req, res) => {
+    const sub = findOwnedSub(req, res);
+    if (!sub) return;
+    sub.code = `SUB-${crypto.randomUUID().replace(/-/g, '').slice(0, 4).toUpperCase()}-${crypto.randomUUID().replace(/-/g, '').slice(0, 4).toUpperCase()}`;
+    await appendAudit((req as Request & { teacher?: TeacherClaims }).teacher!.sub, sub.id, 'subaccount.code.regenerate', 'permitido', sub.code);
+    res.json({ subaccount: publicSub(sub) });
   });
 
   // Autorización de instalación/descarga en un dispositivo nuevo.

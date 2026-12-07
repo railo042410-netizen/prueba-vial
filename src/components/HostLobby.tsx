@@ -47,6 +47,8 @@ interface Props {
   onUpdateGlobalTime?: (newSeconds: number) => void;
   voiceEnabled: boolean;
   onToggleVoice: () => void;
+  isMaster?: boolean;
+  onOpenSubaccounts?: () => void;
 }
 
 export const HostLobby: React.FC<Props> = ({
@@ -66,6 +68,8 @@ export const HostLobby: React.FC<Props> = ({
   onUpdateGlobalTime,
   voiceEnabled,
   onToggleVoice,
+  isMaster,
+  onOpenSubaccounts,
 }) => {
   const [copied, setCopied] = useState(false);
   const [isMuted, setIsMuted] = useState(!soundManager.enabled);
@@ -216,6 +220,17 @@ export const HostLobby: React.FC<Props> = ({
             {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             <span className="hidden sm:inline">Voz {voiceEnabled ? 'activada' : 'desactivada'}</span>
           </button>
+
+          {isMaster && onOpenSubaccounts && (
+            <button
+              onClick={onOpenSubaccounts}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/40 text-xs font-bold transition"
+              title="Crear y administrar subcuentas docentes"
+            >
+              <Users className="w-4 h-4" />
+              <span className="hidden sm:inline">Subcuentas</span>
+            </button>
+          )}
 
           <button
             onClick={handleToggleSound}

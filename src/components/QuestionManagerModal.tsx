@@ -193,7 +193,7 @@ export const QuestionManagerModal: React.FC<Props> = ({
     setIsAddingNew(false);
     setEditingId(null);
     setShowConfirmRestore(false);
-    showFeedback('✓ Se restauró el banco oficial con 10 preguntas de la Ley 769.');
+    showFeedback(`✓ Se restauró el banco oficial con ${DEFAULT_QUESTIONS.length} preguntas de la Ley 769.`);
   };
 
   const handleSaveForm = (e: React.FormEvent) => {
@@ -723,7 +723,7 @@ export const QuestionManagerModal: React.FC<Props> = ({
             <div className="flex items-center gap-2 text-amber-200">
               <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
               <span>
-                ¿Deseas restaurar las <strong>10 preguntas oficiales</strong> del Título III de la Ley 769 de 2002? Se reemplazarán las preguntas actuales.
+                ¿Deseas restaurar las <strong>{DEFAULT_QUESTIONS.length} preguntas oficiales</strong> del Título III de la Ley 769 de 2002? Se reemplazarán las preguntas actuales.
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">

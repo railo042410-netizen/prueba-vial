@@ -1,6 +1,31 @@
 // Utility to export a self-contained single HTML file with complete real-time sync across devices and tabs
+import { DEFAULT_QUESTIONS } from '../data/defaultQuestions';
+import { ShapeType } from '../types/game';
+
+const STANDALONE_COLORS: Record<ShapeType, string> = {
+  triangle: 'bg-red-600',
+  square: 'bg-blue-600',
+  circle: 'bg-amber-500',
+  diamond: 'bg-emerald-600',
+};
 
 export function getSingleHtmlContent(): string {
+  // The standalone export always uses the same 45-question bank as the app.
+  const standaloneQuestions = DEFAULT_QUESTIONS.map((q) => ({
+    id: q.id,
+    article: q.article,
+    topic: q.topic,
+    question: q.question,
+    timeLimit: q.timeLimit,
+    correctShape: q.correctShape,
+    explanation: q.explanation,
+    options: q.options.map((o) => ({
+      shape: o.shape,
+      text: o.text,
+      color: STANDALONE_COLORS[o.shape],
+    })),
+  }));
+
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -37,188 +62,7 @@ export function getSingleHtmlContent(): string {
 
   <script>
     // --- 1. BANCO DE PREGUNTAS OFICIAL: LEY 769 DE 2002 (TÍTULO III) ---
-    const DEFAULT_QUESTIONS = [
-      {
-        id: "ley-cap1-1",
-        article: "Artículo 55 (Capítulo I - Reglas Generales)",
-        topic: "I - Reglas Generales: Principio Rector",
-        question: "¿Cuál es el principio rector que prima en el comportamiento de todo usuario de la vía pública?",
-        timeLimit: 20,
-        correctShape: "square",
-        explanation: "El principio rector es el respeto a la vida y la integridad humana por encima de cualquier otra consideración en la vía.",
-        options: [
-          { shape: "triangle", text: "La prisa por llegar al destino", color: "bg-red-600" },
-          { shape: "square", text: "El respeto a la vida y la integridad humana", color: "bg-blue-600" },
-          { shape: "circle", text: "El derecho preferencial de los vehículos sobre los peatones", color: "bg-amber-500" },
-          { shape: "diamond", text: "La velocidad de circulación", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-cap1-2",
-        article: "Artículo 55 (Capítulo I - Reglas Generales)",
-        topic: "I - Reglas Generales: Obligación de Abstención",
-        question: "De acuerdo con el artículo 55, toda persona que tome parte en el tránsito debe abstenerse de:",
-        timeLimit: 20,
-        correctShape: "square",
-        explanation: "El artículo 55 ordena abstenerse de realizar actos que puedan poner en peligro a otras personas o perjudicar u obstaculizar la circulación.",
-        options: [
-          { shape: "triangle", text: "Conducir a menos de 40 km/h", color: "bg-red-600" },
-          { shape: "square", text: "Realizar actos que puedan poner en peligro a otras personas o obstaculizar la circulación", color: "bg-blue-600" },
-          { shape: "circle", text: "Transportar acompañantes en el asiento delantero", color: "bg-amber-500" },
-          { shape: "diamond", text: "Usar el pito dentro de zonas residenciales", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-1",
-        article: "Artículo 106 (Modificado Ley 2251/2022 - Ley Julián Esteban)",
-        topic: "Límites de Velocidad Urbana",
-        question: "En zonas urbanas de Colombia, ¿cuál es el límite máximo de velocidad permitido?",
-        timeLimit: 20,
-        correctShape: "square",
-        explanation: "La Ley 2251 de 2022 fijó el límite urbano general en 50 km/h (y 30 km/h en zonas escolares y residenciales).",
-        options: [
-          { shape: "triangle", text: "60 km/h en todas las vías", color: "bg-red-600" },
-          { shape: "square", text: "50 km/h (y 30 km/h en zonas escolares/residenciales)", color: "bg-blue-600" },
-          { shape: "circle", text: "80 km/h en vías principales", color: "bg-amber-500" },
-          { shape: "diamond", text: "40 km/h de manera general", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-2",
-        article: "Artículo 70 (Normas de Comportamiento)",
-        topic: "Prelación en Glorietas / Rotondas",
-        question: "Al aproximarse a una glorieta o rotonda, ¿quién tiene la prelación de paso?",
-        timeLimit: 20,
-        correctShape: "circle",
-        explanation: "El Artículo 70 establece que en una glorieta tiene prelación el vehículo que ya transita dentro de ella.",
-        options: [
-          { shape: "triangle", text: "El vehículo que entra por la derecha", color: "bg-red-600" },
-          { shape: "square", text: "El vehículo de mayor cilindraje", color: "bg-blue-600" },
-          { shape: "circle", text: "El vehículo que ya circula dentro de la glorieta", color: "bg-amber-500" },
-          { shape: "diamond", text: "El que circule a mayor velocidad", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-3",
-        article: "Artículo 108 (Separación entre vehículos)",
-        topic: "Distancia de Seguridad",
-        question: "Al conducir a una velocidad de entre 60 y 80 km/h, ¿qué distancia mínima debe mantener con el vehículo de adelante?",
-        timeLimit: 20,
-        correctShape: "circle",
-        explanation: "El Art. 108 fija: hasta 30 km/h: 10m; 30 a 60 km/h: 20m; 60 a 80 km/h: 25m; más de 80 km/h: 30 metros.",
-        options: [
-          { shape: "triangle", text: "10 metros", color: "bg-red-600" },
-          { shape: "square", text: "15 metros", color: "bg-blue-600" },
-          { shape: "circle", text: "25 metros", color: "bg-amber-500" },
-          { shape: "diamond", text: "40 metros", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-4",
-        article: "Artículo 82 (Cinturón de Seguridad y Pasajeros)",
-        topic: "Seguridad Infantil",
-        question: "¿Bajo qué condición los menores de edad NO pueden viajar en el asiento delantero?",
-        timeLimit: 20,
-        correctShape: "triangle",
-        explanation: "Los menores de 10 años deben viajar obligatoriamente en el asiento trasero (Art. 82).",
-        options: [
-          { shape: "triangle", text: "Menores de 10 años SIEMPRE en asiento trasero", color: "bg-red-600" },
-          { shape: "square", text: "Solo los menores de 3 años", color: "bg-blue-600" },
-          { shape: "circle", text: "Cualquier menor siempre que lleve cinturón de adulto", color: "bg-amber-500" },
-          { shape: "diamond", text: "Solo durante viajes nocturnos", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-5",
-        article: "Artículo 86 (Uso de Luces)",
-        topic: "Horario Reglamentario de Luces",
-        question: "¿En qué horario es obligatorio mantener encendidas las luces exteriores de los automotores?",
-        timeLimit: 20,
-        correctShape: "square",
-        explanation: "De las 18:00 a las 06:00 horas del día siguiente, en túneles y cuando las condiciones de visibilidad sean adversas.",
-        options: [
-          { shape: "triangle", text: "De 20:00 a 05:00 horas", color: "bg-red-600" },
-          { shape: "square", text: "De 18:00 a 06:00 horas del día siguiente", color: "bg-blue-600" },
-          { shape: "circle", text: "Solo en túneles sin importar la hora", color: "bg-amber-500" },
-          { shape: "diamond", text: "Únicamente bajo lluvia torrencial", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-6",
-        article: "Artículo 73 (Prohibiciones para Adelantar)",
-        topic: "Maniobra de Adelantamiento",
-        question: "¿En cuál de las siguientes situaciones está EXPRESAMENTE PROHIBIDO adelantar?",
-        timeLimit: 20,
-        correctShape: "triangle",
-        explanation: "Prohibido en curvas, cimas de cuestas, pasos a nivel, túneles, puentes y cruces no señalizados.",
-        options: [
-          { shape: "triangle", text: "En curvas, pendientes, túneles y pasos a nivel", color: "bg-red-600" },
-          { shape: "square", text: "En rectas con línea blanca discontinua", color: "bg-blue-600" },
-          { shape: "circle", text: "Por el carril izquierdo en autopistas de doble calzada", color: "bg-amber-500" },
-          { shape: "diamond", text: "A vehículos que circulan a menos de 40 km/h", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-7",
-        article: "Artículo 96 (Normas para Motociclistas)",
-        topic: "Prendas Reflectivas",
-        question: "¿A partir de qué hora deben portar chaleco reflectivo los motociclistas?",
-        timeLimit: 20,
-        correctShape: "circle",
-        explanation: "El chaleco o chaqueta reflectiva es de uso obligatorio de 18:00 a 06:00 horas del día siguiente.",
-        options: [
-          { shape: "triangle", text: "A partir de las 20:00 horas", color: "bg-red-600" },
-          { shape: "square", text: "Solo fuera del perímetro urbano en carreteras", color: "bg-blue-600" },
-          { shape: "circle", text: "De 18:00 a 06:00 horas del día siguiente", color: "bg-amber-500" },
-          { shape: "diamond", text: "Solo los domingos y festivos", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-8",
-        article: "Artículo 152 / Ley 1696 de 2013",
-        topic: "Sanciones por Alcoholemia",
-        question: "En Colombia, ¿qué define el 'Grado Cero' (0) de alcoholemia y cuál es su sanción principal?",
-        timeLimit: 20,
-        correctShape: "triangle",
-        explanation: "Grado 0: entre 20 y 39 mg de etanol/100 ml de sangre: suspensión de 1 año y 90 SMLDV de multa.",
-        options: [
-          { shape: "triangle", text: "Entre 20 y 39 mg de etanol (suspensión 1 año y multa)", color: "bg-red-600" },
-          { shape: "square", text: "Hasta 50 mg de etanol se permite sin sanción", color: "bg-blue-600" },
-          { shape: "circle", text: "Solo se sanciona con una amonestación escrita", color: "bg-amber-500" },
-          { shape: "diamond", text: "Únicamente si supera los 100 mg de etanol en sangre", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-9",
-        article: "Artículo 57 y 58 (Normas para Peatones)",
-        topic: "Cruce de Vías Urbanas",
-        question: "¿Por qué sectores de la vía deben cruzar obligatoriamente los peatones en zonas urbanas?",
-        timeLimit: 20,
-        correctShape: "square",
-        explanation: "Por los pasos peatonales demarcados (cebras), esquinas y puentes peatonales respetando las señales.",
-        options: [
-          { shape: "triangle", text: "En cualquier punto si el semáforo está lejos", color: "bg-red-600" },
-          { shape: "square", text: "Por cebras peatonales, esquinas o puentes elevados", color: "bg-blue-600" },
-          { shape: "circle", text: "Diagonal en mitad de cuadra para cruzar rápido", color: "bg-amber-500" },
-          { shape: "diamond", text: "Por encima del separador central de la avenida", color: "bg-emerald-600" }
-        ]
-      },
-      {
-        id: "ley-10",
-        article: "Artículo 70 (Intersecciones)",
-        topic: "Prelación en Cruces No Señalizados",
-        question: "En una intersección de dos vías de igual nivel sin semáforo ni señal de PARE, ¿quién tiene la prelación?",
-        timeLimit: 20,
-        correctShape: "diamond",
-        explanation: "En vías de igual jerarquía a falta de señalización, tiene prelación de paso el vehículo que viene por la derecha.",
-        options: [
-          { shape: "triangle", text: "El vehículo que se aproxime por la izquierda", color: "bg-red-600" },
-          { shape: "square", text: "El vehículo que haga sonar primero su bocina", color: "bg-blue-600" },
-          { shape: "circle", text: "El vehículo que realice el giro a la izquierda", color: "bg-amber-500" },
-          { shape: "diamond", text: "El vehículo que se aproxima por el lado derecho", color: "bg-emerald-600" }
-        ]
-      }
-    ];
+    const DEFAULT_QUESTIONS = ${JSON.stringify(standaloneQuestions)};
 
     // --- 2. SINTETIZADOR DE AUDIO (Web Audio API) ---
     const Sound = {

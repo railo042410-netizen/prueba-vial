@@ -14,6 +14,7 @@ import { InstallAppModal } from './components/InstallAppModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TeacherGate } from './components/TeacherGate';
 import { authorizeInstall } from './utils/installGuard';
+import { speechManager } from './utils/speech';
 import { Smartphone, Monitor, Columns, Download } from 'lucide-react';
 
 function computePublicBaseUrl(): string {
@@ -73,7 +74,12 @@ export default function App() {
     paramRole === 'student' || Boolean(paramPin) ? 'student' : 'host'
   );
   const [teacherReady, setTeacherReady] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(() => speechManager.isEnabled);
   const handleTeacherReady = useCallback(() => setTeacherReady(true), []);
+  const handleToggleVoice = useCallback(() => {
+    const enabled = speechManager.toggle();
+    setVoiceEnabled(enabled);
+  }, []);
   const handleSpeechActive = useCallback((active: boolean) => {
     isSpeechActiveRef.current = active;
     setIsSpeechActive(active);
@@ -619,6 +625,8 @@ export default function App() {
                 onUpdateBaseUrl={handleUpdateBaseUrl}
                 onOpenDualView={() => setDualView(true)}
                 onUpdateGlobalTime={handleUpdateGlobalTime}
+                voiceEnabled={voiceEnabled}
+                onToggleVoice={handleToggleVoice}
               />
             )}
             {stage === 'question' && (
@@ -632,6 +640,8 @@ export default function App() {
                 onSkipTime={handleTimeUp}
                 isSpeechActive={isSpeechActive}
                 onSpeechActive={handleSpeechActive}
+                voiceEnabled={voiceEnabled}
+                onToggleVoice={handleToggleVoice}
                 onCancelGame={handleBackToLobby}
                 onAddTime={handleAddTime}
               />
@@ -695,6 +705,8 @@ export default function App() {
               onUpdateBaseUrl={handleUpdateBaseUrl}
               onOpenDualView={() => setDualView(true)}
               onUpdateGlobalTime={handleUpdateGlobalTime}
+                voiceEnabled={voiceEnabled}
+                onToggleVoice={handleToggleVoice}
             />
           )}
           {stage === 'question' && (
@@ -708,6 +720,8 @@ export default function App() {
               onSkipTime={handleTimeUp}
               isSpeechActive={isSpeechActive}
               onSpeechActive={handleSpeechActive}
+              voiceEnabled={voiceEnabled}
+              onToggleVoice={handleToggleVoice}
               onCancelGame={handleBackToLobby}
               onAddTime={handleAddTime}
             />

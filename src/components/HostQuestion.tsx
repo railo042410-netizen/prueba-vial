@@ -16,6 +16,8 @@ interface Props {
   onAddTime?: (seconds: number) => void;
   isSpeechActive?: boolean;
   onSpeechActive?: (active: boolean) => void;
+  voiceEnabled: boolean;
+  onToggleVoice: () => void;
 }
 
 export const HostQuestion: React.FC<Props> = ({
@@ -30,9 +32,10 @@ export const HostQuestion: React.FC<Props> = ({
   onAddTime,
   isSpeechActive,
   onSpeechActive,
+  voiceEnabled,
+  onToggleVoice,
 }) => {
   const [showCancelModal, setShowCancelModal] = useState(false);
-  const [voiceEnabled, setVoiceEnabled] = useState(() => speechManager.isEnabled);
   const questionRef = useRef(question);
   questionRef.current = question;
   const speechGenRef = useRef(0);
@@ -60,6 +63,7 @@ export const HostQuestion: React.FC<Props> = ({
   useEffect(() => {
     if (!voiceEnabled) {
       speechManager.cancel();
+      onSpeechActive?.(false);
       return;
     }
     readQuestion();
@@ -69,17 +73,6 @@ export const HostQuestion: React.FC<Props> = ({
       onSpeechActive?.(false);
     };
   }, [question.id, voiceEnabled, readQuestion]);
-
-  const handleToggleVoice = () => {
-    const enabled = speechManager.toggle();
-    soundManager.setEnabled(enabled);
-    setVoiceEnabled(enabled);
-    if (!enabled) {
-      speechGenRef.current += 1;
-      speechManager.cancel();
-      onSpeechActive?.(false);
-    }
-  };
 
   const isUrgent = timeRemaining <= 5;
 
@@ -121,7 +114,7 @@ export const HostQuestion: React.FC<Props> = ({
 
           {/* Audio on/off */}
           <button
-            onClick={handleToggleVoice}
+            onClick={onToggleVoice}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black border transition shadow-sm ${
               voiceEnabled
                 ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-400'

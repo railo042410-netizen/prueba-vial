@@ -45,6 +45,8 @@ interface Props {
   onUpdateBaseUrl?: (newUrl: string) => void;
   onOpenDualView?: () => void;
   onUpdateGlobalTime?: (newSeconds: number) => void;
+  voiceEnabled: boolean;
+  onToggleVoice: () => void;
 }
 
 export const HostLobby: React.FC<Props> = ({
@@ -62,6 +64,8 @@ export const HostLobby: React.FC<Props> = ({
   onUpdateBaseUrl,
   onOpenDualView,
   onUpdateGlobalTime,
+  voiceEnabled,
+  onToggleVoice,
 }) => {
   const [copied, setCopied] = useState(false);
   const [isMuted, setIsMuted] = useState(!soundManager.enabled);
@@ -201,9 +205,22 @@ export const HostLobby: React.FC<Props> = ({
           </button>
 
           <button
+            onClick={onToggleVoice}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black border transition shadow-sm ${
+              voiceEnabled
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-400'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-700'
+            }`}
+            title={voiceEnabled ? 'Desactivar lectura por voz' : 'Activar lectura por voz'}
+          >
+            {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            <span className="hidden sm:inline">Voz {voiceEnabled ? 'activada' : 'desactivada'}</span>
+          </button>
+
+          <button
             onClick={handleToggleSound}
             className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition"
-            title={isMuted ? 'Activar sonido' : 'Silenciar'}
+            title={isMuted ? 'Activar sonidos' : 'Silenciar sonidos'}
           >
             {isMuted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
           </button>

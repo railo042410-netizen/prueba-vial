@@ -124,6 +124,20 @@ export function getSingleHtmlContent(): string {
 
     // --- 3. ESTADO, PARÁMETROS Y SINCRONIZACIÓN MULTI-DISPOSITIVO ---
     let questions = JSON.parse(localStorage.getItem('vialkahoot_standalone_q') || 'null') || DEFAULT_QUESTIONS;
+    // Upgrade old downloaded banks (12/14 questions) to the 45 official ones,
+    // preserving teacher-created questions and edits to official items.
+    if (Array.isArray(questions)) {
+      const officialIds = new Set(DEFAULT_QUESTIONS.map(function (q) { return q.id; }));
+      var byId = {};
+      questions.forEach(function (q) { if (q && q.id && q.question) byId[q.id] = q; });
+      var official = DEFAULT_QUESTIONS.map(function (q) { return byId[q.id] || q; });
+      var custom = questions.filter(function (q) { return q && q.id && q.question && !officialIds.has(q.id); });
+      var merged = official.concat(custom);
+      if (merged.length !== questions.length || merged.some(function (q, i) { return q.id !== questions[i].id; })) {
+        questions = merged;
+        localStorage.setItem('vialkahoot_standalone_q', JSON.stringify(questions));
+      }
+    }
     function saveQuestions(newQ) {
       questions = newQ;
       localStorage.setItem('vialkahoot_standalone_q', JSON.stringify(questions));

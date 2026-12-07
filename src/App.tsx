@@ -22,6 +22,45 @@ function computePublicBaseUrl(): string {
   return window.location.origin + window.location.pathname;
 }
 
+const BANK_VERSION_KEY = 'vialkahoot_bank_version';
+const BANK_VERSION = '45-oficiales-v1';
+
+// Upgrade old caches (14 questions) to the official 45-question bank, keeping
+// edits to official questions and any teacher-created questions.
+function loadQuestions(): Question[] {
+  try {
+    const saved = localStorage.getItem('vialkahoot_questions');
+    const version = localStorage.getItem(BANK_VERSION_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        if (version === BANK_VERSION) return parsed as Question[];
+
+        const officialIds = new Set(DEFAULT_QUESTIONS.map((q) => q.id));
+        const byId = new Map<string, Question>();
+        parsed.forEach((q: Question) => {
+          if (q && q.id && q.question) byId.set(q.id, q);
+        });
+        const official = DEFAULT_QUESTIONS.map((q) => byId.get(q.id) || q);
+        const custom = parsed.filter((q: Question) => q && q.id && q.question && !officialIds.has(q.id));
+        const merged = [...official, ...custom];
+
+        localStorage.setItem('vialkahoot_questions', JSON.stringify(merged));
+        localStorage.setItem(BANK_VERSION_KEY, BANK_VERSION);
+        return merged;
+      }
+    }
+  } catch {
+    // Ignore malformed storage and fall back to the official bank
+  }
+  try {
+    localStorage.setItem(BANK_VERSION_KEY, BANK_VERSION);
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_QUESTIONS;
+}
+
 export default function App() {
   // Detect role from URL query param
   const urlParams = new URLSearchParams(window.location.search);
@@ -38,18 +77,7 @@ export default function App() {
     return Math.floor(100000 + Math.random() * 900000).toString();
   });
 
-  const [questions, setQuestions] = useState<Question[]>(() => {
-    try {
-      const saved = localStorage.getItem('vialkahoot_questions');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // Ignore
-    }
-    return DEFAULT_QUESTIONS;
-  });
+  const [questions, setQuestions] = useState<Question[]>(loadQuestions);
 
   const [isQuestionManagerOpen, setIsQuestionManagerOpen] = useState(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);

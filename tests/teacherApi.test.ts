@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express, { type Request, type Response } from 'express';
+import type { Server } from 'node:http';
+import { hashPassword, newSalt } from '../src/utils/teacherSecurity';
+
+process.env.NODE_ENV = 'test';
+const secret = 'integration-secret';
+const salt = newSalt();
+const hash = await hashPassword('ClaveDocente123', salt);
+const otherSalt = newSalt();
+const otherHash = await hashPassword('OtraClave123', otherSalt);
+process.env.TEACHER_SESSION_SECRET = secret;
+process.env.TEACHERS_JSON = JSON.stringify([
+  { id: 'docente-1', email: 'docente@cea.edu.co', salt, hash, roomIds: ['room-a'] },
+  { id: 'docente-2', email: 'otro@cea.edu.co', salt: otherSalt, hash: otherHash, roomIds: ['room-b'] },
+]);
+
+const { createTeacherRouter, finalizeTeacherInit, requireGameControl } = await import('../server/teacherSecurity');
+await finalizeTeacherInit();
+
+const app = express();
+app.use(express.json());
+app.use('/api/teacher', createTeacherRouter());
+app.post('/api/game/stage/mock', requireGameControl, (_req: Request, res: Response) => res.json({ ok: true }));
+const server: Server = await new Promise((resolve) => {
+  const s = app.listen(0, () => resolve(s));
+});
+const address = server.address();
+const base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+
+async function call(path: string, options: RequestInit = {}) {
+  const res = await fetch(`${base}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  return { status: res.status, body, retryAfter: res.headers.get('retry-after') };
+}
+
+await test('login: credenciales inválidas 401 y correctas 200 con token firmado', async () => {
+  const bad = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'docente@cea.edu.co', password: 'incorrecta' }),
+  });
+  assert.equal(bad.status, 401);
+
+  const ok = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'DOCENTE@cea.edu.co', password: 'ClaveDocente123' }),
+  });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.body.token);
+  assert.equal(ok.body.claims.role, 'teacher');
+});
+
+await test('RBAC: sin token 401; token de otro docente no puede usar la sala 403', async () => {
+  const noToken = await call('/api/teacher/me');
+  assert.equal(noToken.status, 401);
+
+  const login = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'docente@cea.edu.co', password: 'ClaveDocente123' }),
+  });
+  const auth = { Authorization: `Bearer ${login.body.token}` };
+
+  const room = await call('/api/teacher/rooms', {
+    method: 'POST', headers: auth, body: JSON.stringify({ title: 'Sala A' }),
+  });
+  assert.equal(room.status, 201);
+  assert.match(room.body.room.pin, /^\d{6}$/);
+
+  const mine = await call(`/api/teacher/rooms/${room.body.room.roomId}`, { headers: auth });
+  assert.equal(mine.status, 200);
+
+  const other = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'otro@cea.edu.co', password: 'OtraClave123' }),
+  });
+  const denied = await call(`/api/teacher/rooms/${room.body.room.roomId}`, {
+    headers: { Authorization: `Bearer ${other.body.token}` },
+  });
+  assert.equal(denied.status, 403);
+
+  const controlDenied = await call('/api/game/stage/mock', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${other.body.token}` },
+    body: JSON.stringify({ roomId: room.body.room.roomId }),
+  });
+  assert.equal(controlDenied.status, 403);
+});
+
+await test('máquina de estados: transición inválida 409', async () => {
+  const login = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'docente@cea.edu.co', password: 'ClaveDocente123' }),
+  });
+  const auth = { Authorization: `Bearer ${login.body.token}` };
+  const room = await call('/api/teacher/rooms', {
+    method: 'POST', headers: auth, body: JSON.stringify({ title: 'Sala B' }),
+  });
+  const invalid = await call(`/api/teacher/rooms/${room.body.room.roomId}/state`, {
+    method: 'POST', headers: auth, body: JSON.stringify({ state: 'paused' }),
+  });
+  assert.equal(invalid.status, 409);
+});
+
+await test('rate limit: tras 5 fallos devuelve 429 con Retry-After', async () => {
+  for (let i = 0; i < 5; i++) {
+    await call('/api/teacher/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'bloqueado@cea.edu.co', password: 'mala' }),
+    });
+  }
+  const blocked = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'bloqueado@cea.edu.co', password: 'mala' }),
+  });
+  assert.equal(blocked.status, 429);
+  assert.ok(blocked.retryAfter);
+});
+
+await test('auditoría: entradas con resultado y cadena verificable', async () => {
+  const login = await call('/api/teacher/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'docente@cea.edu.co', password: 'ClaveDocente123' }),
+  });
+  const auth = { Authorization: `Bearer ${login.body.token}` };
+  const room = await call('/api/teacher/rooms', {
+    method: 'POST', headers: auth, body: JSON.stringify({ title: 'Sala C' }),
+  });
+  const audit = await call(`/api/teacher/rooms/${room.body.room.roomId}/audit`, { headers: auth });
+  assert.equal(audit.status, 200);
+  assert.equal(audit.body.chainValid, true);
+  assert.ok(audit.body.entries.some((e: { result: string }) => e.result === 'permitido'));
+  assert.ok(audit.body.entries.some((e: { action: string }) => e.action === 'login'));
+});
+
+await new Promise<void>((resolve) => server.close(() => resolve()));

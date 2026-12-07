@@ -17,6 +17,14 @@ export type SyncMessage =
 
 type MessageCallback = (msg: SyncMessage) => void;
 
+let teacherSessionToken = '';
+export function setTeacherSessionToken(token: string) {
+  teacherSessionToken = token;
+}
+export function getTeacherSessionToken() {
+  return teacherSessionToken;
+}
+
 class MultiTierSyncChannel {
   private channel: BroadcastChannel | null = null;
   private listeners: Set<MessageCallback> = new Set();
@@ -71,7 +79,8 @@ class MultiTierSyncChannel {
     // Connect to backend Server-Sent Events if running in web environment
     if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
       try {
-        const sseUrl = `/api/game/events?pin=${encodeURIComponent(cleanPin)}`;
+        const tokenParam = isHost && teacherSessionToken ? `&token=${encodeURIComponent(teacherSessionToken)}` : '';
+        const sseUrl = `/api/game/events?pin=${encodeURIComponent(cleanPin)}${tokenParam}`;
         const sse = new EventSource(sseUrl);
         this.sseSource = sse;
 
@@ -195,7 +204,10 @@ class MultiTierSyncChannel {
         } else if (msg.type === 'PLAYER_STATE') {
           await fetch('/api/game/score', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(teacherSessionToken ? { Authorization: `Bearer ${teacherSessionToken}` } : {}),
+            },
             body: JSON.stringify({ pin, playerId: msg.playerId, score: msg.score, lastShape: msg.lastShape }),
           });
         } else if (
@@ -206,7 +218,10 @@ class MultiTierSyncChannel {
         ) {
           await fetch('/api/game/stage', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(teacherSessionToken ? { Authorization: `Bearer ${teacherSessionToken}` } : {}),
+            },
             body: JSON.stringify({
               pin,
               stage:

@@ -1,0 +1,38 @@
+# Compliance Gate — Teacher Security
+
+Marcar antes de cualquier cambio que toque autenticación, salas, control de juego, quiz o resultados.
+
+## Identidad y sesión
+- [ ] El docente inicia sesión; no existe creación/control anónimo de salas.
+- [ ] Token HMAC con `exp`, `iat`, `jti`, `role` y `roomIds`; se verifica firma y expiración en servidor.
+- [ ] `jti` revocable en logout; token guardado en `sessionStorage`, nunca en `localStorage`.
+- [ ] Rate limit de login (5/10 min) con `Retry-After` en `429`.
+- [ ] Contraseñas hasheadas con PBKDF2 y comparación en tiempo constante.
+
+## Autorización y propiedad
+- [ ] Middleware `requireTeacher` + `requireRoomOwnership` en cada endpoint de control.
+- [ ] `401` para sin sesión, `403` para rol inválido o sala ajena.
+- [ ] Un alumno o usuario autenticado sin rol docente no puede invocar `/api/teacher/*` ni `/api/game/stage|score`.
+
+## Sala, PIN y eventos
+- [ ] PIN generado con `crypto.getRandomValues` y muestreo por rechazo (no `Math.random`).
+- [ ] Máquina de estados aplicada en servidor; transiciones inválidas devuelven `409`.
+- [ ] SSE valida `token` docente cuando se envía; el cliente adjunta token en acciones de control.
+- [ ] La ruta de respuesta del alumno no se degradó (join/answer/SSE siguen ligeros).
+
+## Higiene y abusos
+- [ ] `sanitizeText` / `sanitizeQuiz` aplicados a entradas del docente.
+- [ ] Idúplicados de preguntas rechazados.
+- [ ] Respuestas correctas ocultas hasta `finished`.
+- [ ] Rate limit en creación de sala y acciones sensibles.
+
+## Auditoría y verificación
+- [ ] Eventos con `at`, `teacherId`, `roomId`, `action`, `result`.
+- [ ] Cadena `hash`/`prevHash` verificable.
+- [ ] `npm run lint` y `node --import tsx --test tests/*.test.ts` en verde.
+- [ ] Sin secretos en el repo; `.env.example` documentado.
+- [ ] Limitación del modo estático documentada en `SECURITY_TEACHER.md`.
+
+## Uso de la skill
+- `SKILL.md` describe políticas y activación; este archivo es el gate previo a merge/deploy.
+- `verify.mjs` ejecuta las comprobaciones automáticas disponibles.

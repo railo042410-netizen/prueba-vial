@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { GameStage, Player, Question, ShapeType } from './types/game';
 import { DEFAULT_QUESTIONS } from './data/defaultQuestions';
 import { HostLobby } from './components/HostLobby';
@@ -12,6 +12,7 @@ import { soundManager } from './utils/sound';
 import { getSingleHtmlContent } from './utils/generateSingleHtml';
 import { InstallAppModal } from './components/InstallAppModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { TeacherGate } from './components/TeacherGate';
 import { Smartphone, Monitor, Columns, Download } from 'lucide-react';
 
 function computePublicBaseUrl(): string {
@@ -70,6 +71,8 @@ export default function App() {
   const [role, setRole] = useState<'host' | 'student'>(
     paramRole === 'student' || Boolean(paramPin) ? 'student' : 'host'
   );
+  const [teacherReady, setTeacherReady] = useState(false);
+  const handleTeacherReady = useCallback(() => setTeacherReady(true), []);
   const [dualView, setDualView] = useState(false);
 
   // --- HOST STATE ---
@@ -511,6 +514,8 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-slate-950">
+      {role === 'host' && !teacherReady && <TeacherGate onReady={handleTeacherReady} />}
+
       {/* Top Floating Control Bar for Demo / Role Switching (Only shown on Host or DualView screen) */}
       {(role === 'host' || dualView) && (
         <div className="fixed top-2 right-2 z-50 flex items-center gap-1.5 bg-slate-900/90 backdrop-blur border border-slate-700/80 p-1.5 rounded-2xl shadow-2xl text-xs">

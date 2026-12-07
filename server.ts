@@ -1,7 +1,15 @@
+import 'dotenv/config';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  createTeacherRouter,
+  finalizeTeacherInit,
+  requireGameControl,
+  teacherConfigured,
+  verifyTeacherQueryToken,
+} from './server/teacherSecurity';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,6 +54,7 @@ function broadcastToSession(pin: string, event: string, data: any) {
 }
 
 async function startServer() {
+  await finalizeTeacherInit();
   const app = express();
   
   // Dev server must always run on port 3000 in AI Studio dev environment.
@@ -74,6 +83,10 @@ async function startServer() {
   });
 
   // --- API ROUTES FOR REAL-TIME CEAS ---
+
+  app.use('/api/teacher', createTeacherRouter());
+  const controlGuard = teacherConfigured() ? requireGameControl : [];
+
 
   // Health check
   app.get('/api/health', (req, res) => {
@@ -153,7 +166,7 @@ async function startServer() {
   });
 
   // Host updates game stage (question start, time up, next question, podium)
-  app.post('/api/game/stage', (req, res) => {
+  app.post('/api/game/stage', ...controlGuard, (req, res) => {
     const { pin, stage, currentQuestionIndex, timeLimit, correctShape, podium } = req.body;
     if (!pin || !stage) {
       return res.status(400).json({ error: 'PIN y etapa requeridos' });
@@ -194,7 +207,7 @@ async function startServer() {
   });
 
   // Restore/broadcast a player's score when they reconnect
-  app.post('/api/game/score', (req, res) => {
+  app.post('/api/game/score', ...controlGuard, (req, res) => {
     const { pin, playerId, score, lastShape } = req.body;
     if (!pin || !playerId) {
       return res.status(400).json({ error: 'PIN y jugador requeridos' });
@@ -219,10 +232,14 @@ async function startServer() {
   });
 
   // Server-Sent Events (SSE) stream for real-time live connection across real devices
-  app.get('/api/game/events', (req, res) => {
+  app.get('/api/game/events', async (req, res) => {
     const pin = (req.query.pin as string) || '';
     if (!pin) {
       return res.status(400).send('PIN requerido');
+    }
+    const streamToken = (req.query.token as string) || '';
+    if (streamToken && !(await verifyTeacherQueryToken(streamToken))) {
+      return res.status(403).send('Sesión docente inválida');
     }
 
     const session = getOrCreateSession(pin);

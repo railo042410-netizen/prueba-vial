@@ -34,7 +34,7 @@ Implementación de la skill `.opencode/skills/teacher-security/`.
 - Endpoints maestros: `GET/POST /api/teacher/subaccounts`, `POST /api/teacher/subaccounts/:id/{activate|deactivate|code}`. Todos pasan por `requireTeacher` + `requireMaster`.
 - Cada subcuenta tiene correo/contraseña propios (hash PBKDF2), código `SUB-XXXX-XXXX`, `deviceLimit` y estado `active|inactive`.
 - **Desactivar** revoca todas las sesiones activas (`jti`) y bloquea el login; **activar** lo restaura. Regenerar código invalida el anterior para compartir.
-- En la interfaz, el botón **“Subcuentas”** solo aparece en el lobby de la cuenta maestra; permite crear, activar/desactivar y generar un código nuevo.
+- En la interfaz, el botón **“Subcuentas”** solo aparece en el lobby de la cuenta maestra; permite crear, activar/desactivar, generar un código nuevo y **eliminar** (con confirmación). Al eliminar se revocan sus sesiones y desaparece su acceso.
 
 ## Configuración
 

@@ -37,7 +37,8 @@ Marcar antes de cualquier cambio que toque autenticación, salas, control de jue
 - [ ] `TEACHERS_JSON` define al menos un `role: "master"`.
 - [ ] Solo endpoints con `requireMaster` crean/listan/activan/desactivan subcuentas y regeneran códigos.
 - [ ] Un docente normal que intente administrar subcuentas recibe `403`.
-- [ ] Al desactivar una subcuenta se revocan sus sesiones (`jti`) y se bloquea su login.
+- [ ] Al desactivar o eliminar una subcuenta se revocan sus sesiones (`jti`) y se bloquea su login.
+- [ ] Eliminar subcuenta requiere confirmación en la UI y `DELETE /api/teacher/subaccounts/:id` con `requireMaster`.
 - [ ] Las contraseñas de subcuentas se hashean con PBKDF2; el cliente nunca ve `hash`/`salt`.
 - [ ] La UI de “Subcuentas” solo aparece para la cuenta maestra.
 

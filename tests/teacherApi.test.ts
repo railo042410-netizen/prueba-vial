@@ -237,6 +237,18 @@ await test('subcuentas: la maestra crea, activa/desactiva y un docente normal no
   const regenerated = await call(`/api/teacher/subaccounts/${subId}/code`, { method: 'POST', headers: masterAuth });
   assert.equal(regenerated.status, 200);
   assert.notEqual(regenerated.body.subaccount.code, beforeCode);
+
+  const deleted = await call(`/api/teacher/subaccounts/${subId}`, { method: 'DELETE', headers: masterAuth });
+  assert.equal(deleted.status, 200);
+  const afterDelete = await call('/api/teacher/subaccounts', { headers: masterAuth });
+  assert.ok(!afterDelete.body.subaccounts.some((s: { id: string }) => s.id === subId));
+  const deletedLogin = await call('/api/teacher/login', {
+    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123' }),
+  });
+  assert.equal(deletedLogin.status, 401);
+
+  const nonMasterDelete = await call(`/api/teacher/subaccounts/${subId}`, { method: 'DELETE', headers: normalAuth });
+  assert.equal(nonMasterDelete.status, 403);
 });
 
 await new Promise<void>((resolve) => server.close(() => resolve()));

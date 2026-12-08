@@ -335,6 +335,23 @@ export function createTeacherRouter(): Router {
     res.json({ subaccount: publicSub(sub) });
   });
 
+  router.delete('/subaccounts/:id', requireTeacher, requireMaster, async (req, res) => {
+    const sub = findOwnedSub(req, res);
+    if (!sub) return;
+    const masterId = (req as Request & { teacher?: TeacherClaims }).teacher!.sub;
+    // Revoca cualquier sesión vigente antes de borrar la cuenta.
+    const jtis = sessionJtiByTeacher.get(sub.id);
+    if (jtis) {
+      jtis.forEach((jti) => revokedJti.add(jti));
+      sessionJtiByTeacher.delete(sub.id);
+    }
+    const teacherIndex = teachers.findIndex((t) => t.id === sub.id);
+    if (teacherIndex >= 0) teachers.splice(teacherIndex, 1);
+    subaccounts.delete(sub.id);
+    await appendAudit(masterId, sub.id, 'subaccount.delete', 'permitido', sub.code);
+    res.json({ success: true, id: sub.id });
+  });
+
   // Autorización de instalación/descarga en un dispositivo nuevo.
   // Devuelve solo material público firmado: nunca secretos ni credenciales.
   router.post('/install/grant', requireTeacher, async (req, res) => {

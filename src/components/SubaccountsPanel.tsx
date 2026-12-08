@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Users, X, Plus, Ban, CheckCircle2, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Users, X, Plus, Ban, CheckCircle2, RefreshCw, AlertTriangle, Trash2 } from 'lucide-react';
 
 interface Subaccount {
   id: string;
@@ -26,6 +26,7 @@ export const SubaccountsPanel: React.FC<Props> = ({ isOpen, onClose }) => {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   const authHeaders = (): HeadersInit => {
     const token = sessionStorage.getItem(TOKEN_KEY) || '';
@@ -186,7 +187,36 @@ export const SubaccountsPanel: React.FC<Props> = ({ isOpen, onClose }) => {
                       <RefreshCw className="w-3.5 h-3.5" /> Nuevo código
                     </button>
                     <span className="text-[10px] text-slate-500">Dispositivos: {s.deviceLimit}</span>
+                    <button
+                      disabled={busy}
+                      onClick={() => setConfirming(s.id)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-red-950/40 text-red-300 border border-red-800/50 ml-auto"
+                      title="Eliminar subcuenta"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                    </button>
                   </div>
+
+                  {confirming === s.id && (
+                    <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-red-950/50 border border-red-700/50">
+                      <span className="text-[11px] text-red-200">¿Eliminar «{s.label}»? Se cerrarán sus sesiones.</span>
+                      <div className="flex gap-1.5 shrink-0">
+                        <button
+                          disabled={busy}
+                          onClick={() => { setConfirming(null); void action(`/api/teacher/subaccounts/${s.id}`, 'DELETE'); }}
+                          className="px-2 py-1 rounded-lg bg-red-600 text-white text-[11px] font-black"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          onClick={() => setConfirming(null)}
+                          className="px-2 py-1 rounded-lg bg-slate-700 text-slate-200 text-[11px] font-bold"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))
             )}

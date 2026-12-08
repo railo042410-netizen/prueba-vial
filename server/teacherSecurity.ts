@@ -19,7 +19,7 @@ import {
   type RoomState,
   type TeacherClaims,
   type TeacherRole,
-} from '../src/utils/teacherSecurity';
+} from '../src/utils/teacherSecurity.ts';
 
 interface TeacherConfig {
   id: string;
@@ -108,7 +108,7 @@ const sessionJtiByTeacher = new Map<string, Set<string>>();
 async function initTeacherSecurity() {
   for (const teacher of teachers) {
     if (!teacher.hash && process.env.DEV_TEACHER_PASSWORD) {
-      const { hashPassword } = await import('../src/utils/teacherSecurity');
+      const { hashPassword } = await import('../src/utils/teacherSecurity.ts');
       teacher.hash = await hashPassword(process.env.DEV_TEACHER_PASSWORD, teacher.salt);
     }
   }

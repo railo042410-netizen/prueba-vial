@@ -200,13 +200,26 @@ await test('subcuentas: la maestra crea, activa/desactiva y un docente normal no
   assert.match(created.body.subaccount.code, /^SUB-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   assert.equal(created.body.subaccount.status, 'active');
   const subId = created.body.subaccount.id;
+  const subCode = created.body.subaccount.code;
 
   const listed = await call('/api/teacher/subaccounts', { headers: masterAuth });
   assert.equal(listed.status, 200);
   assert.ok(listed.body.subaccounts.some((s: { id: string }) => s.id === subId));
 
-  const subLogin = await call('/api/teacher/login', {
+  const missingCode = await call('/api/teacher/login', {
     method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123' }),
+  });
+  assert.equal(missingCode.status, 403);
+  assert.equal(missingCode.body.error, 'subaccount_code_required');
+
+  const wrongCode = await call('/api/teacher/login', {
+    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123', subaccountCode: 'SUB-0000-0000' }),
+  });
+  assert.equal(wrongCode.status, 403);
+  assert.equal(wrongCode.body.error, 'invalid_subaccount_code');
+
+  const subLogin = await call('/api/teacher/login', {
+    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123', subaccountCode: subCode }),
   });
   assert.equal(subLogin.status, 200);
   assert.equal(subLogin.body.claims.role, 'teacher');
@@ -216,7 +229,7 @@ await test('subcuentas: la maestra crea, activa/desactiva y un docente normal no
   assert.equal(deactivated.body.subaccount.status, 'inactive');
 
   const blockedLogin = await call('/api/teacher/login', {
-    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123' }),
+    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123', subaccountCode: subCode }),
   });
   assert.equal(blockedLogin.status, 403);
 
@@ -229,7 +242,7 @@ await test('subcuentas: la maestra crea, activa/desactiva y un docente normal no
   const activated = await call(`/api/teacher/subaccounts/${subId}/activate`, { method: 'POST', headers: masterAuth });
   assert.equal(activated.status, 200);
   const loginAgain = await call('/api/teacher/login', {
-    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123' }),
+    method: 'POST', body: JSON.stringify({ email: 'sub1@cea.edu.co', password: 'ClaveSub123', subaccountCode: subCode }),
   });
   assert.equal(loginAgain.status, 200);
 

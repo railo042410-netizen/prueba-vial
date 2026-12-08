@@ -189,6 +189,7 @@ export function createTeacherRouter(): Router {
   router.post('/login', async (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const subCode = typeof req.body?.subaccountCode === 'string' ? req.body.subaccountCode.trim().toUpperCase() : '';
     const key = `${req.ip}:${email}`;
     const throttle = loginLimiter.check(key);
     if (!throttle.allowed) {
@@ -209,6 +210,19 @@ export function createTeacherRouter(): Router {
       await appendAudit(teacher.id, '—', 'login', 'denegado', 'subaccount_inactive');
       res.status(403).json({ error: 'subaccount_inactive' });
       return;
+    }
+    // Las subcuentas solo pueden entrar si la cuenta maestra compartió su código.
+    if (sub) {
+      if (!subCode) {
+        await appendAudit(teacher.id, '—', 'login', 'denegado', 'subaccount_code_required');
+        res.status(403).json({ error: 'subaccount_code_required' });
+        return;
+      }
+      if (subCode !== sub.code) {
+        await appendAudit(teacher.id, '—', 'login', 'denegado', 'invalid_subaccount_code');
+        res.status(403).json({ error: 'invalid_subaccount_code' });
+        return;
+      }
     }
     loginLimiter.reset(key);
     const now = Date.now();

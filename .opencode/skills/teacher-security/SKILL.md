@@ -14,6 +14,7 @@ Skill de cumplimiento para el rol **docente/anfitrión**. Se activa siempre que 
 6. **Auditoría:** cada acción sensible se registra con `at`, `teacherId`, `roomId`, `action`, `result` (`permitido`/`denegado`) y cadena `hash`/`prevHash`.
 7. **Descarga / instalación en dispositivo nuevo:** antes de instalar la PWA o descargar el HTML autónomo se exige sesión docente y se emite un **grant público firmado** ligado al `deviceId` (`POST /api/teacher/install/grant`), con rate limit y auditoría. El HTML/PWA solo contiene material público (sin secretos, correos ni contraseñas).
 8. **Cuenta maestra → subcuentas:** el rol `master` crea subcuentas docentes con correo/contraseña propios y código `SUB-XXXX-XXXX`. Solo la maestra puede listarlas, crearlas, activarlas/desactivarlas, regenerar su código y **eliminarlas** (`requireMaster`). Desactivar o eliminar revoca **todas** las sesiones activas de esa subcuenta; al eliminar se borra su cuenta de login. Un docente normal recibe `403`.
+9. **Ingreso con código de subcuenta:** el login exige el campo `subaccountCode` a cuentas creadas por la maestra; sin él o con un código erróneo se deniega (`subaccount_code_required` / `invalid_subaccount_code`). La cuenta maestra no lo necesita. Así nadie usa la app sin que la maestra comparta el código.
 
 ## Flujo de verificación (Compliance Gate)
 

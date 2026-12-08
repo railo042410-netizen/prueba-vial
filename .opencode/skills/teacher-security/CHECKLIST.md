@@ -39,6 +39,8 @@ Marcar antes de cualquier cambio que toque autenticación, salas, control de jue
 - [ ] Un docente normal que intente administrar subcuentas recibe `403`.
 - [ ] Al desactivar o eliminar una subcuenta se revocan sus sesiones (`jti`) y se bloquea su login.
 - [ ] Eliminar subcuenta requiere confirmación en la UI y `DELETE /api/teacher/subaccounts/:id` con `requireMaster`.
+- [ ] El login de una subcuenta exige `subaccountCode`; sin código o con código erróneo devuelve `403`.
+- [ ] La cuenta maestra puede entrar sin código de subcuenta.
 - [ ] Las contraseñas de subcuentas se hashean con PBKDF2; el cliente nunca ve `hash`/`salt`.
 - [ ] La UI de “Subcuentas” solo aparece para la cuenta maestra.
 

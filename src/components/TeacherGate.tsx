@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, LockKeyhole, AlertTriangle, Eye, EyeOff } from 'lucide-react';
+import { ShieldCheck, LockKeyhole, AlertTriangle, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { sha256Hex } from '../utils/teacherSecurity';
 import { setTeacherSessionToken } from '../utils/syncChannel';
 
@@ -14,6 +14,7 @@ export const TeacherGate: React.FC<Props> = ({ onReady }) => {
   const [mode, setMode] = useState<'detecting' | 'backend' | 'static'>('detecting');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [subCode, setSubCode] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,11 +57,21 @@ export const TeacherGate: React.FC<Props> = ({ onReady }) => {
       const res = await fetch('/api/teacher/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, subaccountCode: subCode }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error === 'rate_limited' ? 'Demasiados intentos. Espera unos minutos.' : 'Credenciales inválidas o rol no autorizado.');
+        setError(
+          data.error === 'rate_limited'
+            ? 'Demasiados intentos. Espera unos minutos.'
+            : data.error === 'subaccount_code_required'
+            ? 'Ingresa el código de subcuenta que te entregó la cuenta maestra.'
+            : data.error === 'invalid_subaccount_code'
+            ? 'El código de subcuenta no es correcto.'
+            : data.error === 'subaccount_inactive'
+            ? 'La cuenta maestra desactivó esta subcuenta.'
+            : 'Credenciales inválidas o rol no autorizado.'
+        );
         return;
       }
       sessionStorage.setItem(TOKEN_KEY, data.token);
@@ -137,6 +148,23 @@ export const TeacherGate: React.FC<Props> = ({ onReady }) => {
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
+            <label className="text-[11px] font-bold uppercase text-slate-400 block">
+              Código de subcuenta <span className="normal-case font-normal text-slate-500">(solo instructores)</span>
+            </label>
+            <div className="relative">
+              <KeyRound className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-emerald-400" />
+              <input
+                type="text"
+                value={subCode}
+                onChange={(e) => setSubCode(e.target.value.toUpperCase())}
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 pl-10 text-sm text-white font-mono uppercase"
+                placeholder="SUB-XXXX-XXXX"
+                maxLength={16}
+              />
+            </div>
+            <p className="text-[10px] text-slate-500">
+              La cuenta maestra no necesita código. Si eres instructor, pídeselo al administrador.
+            </p>
             <button
               disabled={busy}
               className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm disabled:opacity-50"

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Users, X, Plus, Ban, CheckCircle2, RefreshCw, AlertTriangle, Trash2 } from 'lucide-react';
+import { Users, X, Plus, Ban, CheckCircle2, RefreshCw, AlertTriangle, Trash2, Eye, EyeOff } from 'lucide-react';
 
 interface Subaccount {
   id: string;
@@ -27,6 +27,7 @@ export const SubaccountsPanel: React.FC<Props> = ({ isOpen, onClose }) => {
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const authHeaders = (): HeadersInit => {
     const token = sessionStorage.getItem(TOKEN_KEY) || '';
@@ -129,14 +130,25 @@ export const SubaccountsPanel: React.FC<Props> = ({ isOpen, onClose }) => {
               className="rounded-xl bg-slate-950 border border-slate-700 p-2.5 text-xs text-white"
               required
             />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Contraseña (mín. 8)"
-              className="rounded-xl bg-slate-950 border border-slate-700 p-2.5 text-xs text-white"
-              required
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Contraseña (mín. 8)"
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 p-2.5 pr-10 text-xs text-white"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-white"
+                title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             <button
               disabled={busy}
               className="sm:col-span-3 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs disabled:opacity-50"

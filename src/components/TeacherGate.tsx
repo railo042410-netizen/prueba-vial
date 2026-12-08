@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, LockKeyhole, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, LockKeyhole, AlertTriangle, Eye, EyeOff } from 'lucide-react';
 import { sha256Hex } from '../utils/teacherSecurity';
 import { setTeacherSessionToken } from '../utils/syncChannel';
 
@@ -17,6 +17,8 @@ export const TeacherGate: React.FC<Props> = ({ onReady }) => {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showCode, setShowCode] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -117,13 +119,24 @@ export const TeacherGate: React.FC<Props> = ({ onReady }) => {
               required
             />
             <label className="text-[11px] font-bold uppercase text-slate-400 block">Contraseña</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-sm text-white"
-              required
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 pr-12 text-sm text-white"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             <button
               disabled={busy}
               className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm disabled:opacity-50"
@@ -138,14 +151,25 @@ export const TeacherGate: React.FC<Props> = ({ onReady }) => {
               <span>Despliegue estático: no hay servidor que valide credenciales. Este código solo bloquea la interfaz local; la autenticación real requiere backend.</span>
             </div>
             <label className="text-[11px] font-bold uppercase text-slate-400 block">Código docente local</label>
-            <input
-              type="password"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-sm text-white"
-              placeholder="Mínimo 6 caracteres"
-              required
-            />
+            <div className="relative">
+              <input
+                type={showCode ? 'text' : 'password'}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 pr-12 text-sm text-white"
+                placeholder="Mínimo 6 caracteres"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowCode((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                title={showCode ? 'Ocultar código' : 'Mostrar código'}
+                aria-label={showCode ? 'Ocultar código' : 'Mostrar código'}
+              >
+                {showCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             <button className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2">
               <LockKeyhole className="w-4 h-4" /> Desbloquear proyector
             </button>

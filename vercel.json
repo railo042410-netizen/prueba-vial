@@ -3,6 +3,7 @@
   "outputDirectory": "dist",
   "framework": "vite",
   "routes": [
+    { "src": "^/api/teacher(/.*)?$", "dest": "/api/teacher" },
     { "handle": "filesystem" },
     { "src": "/.*", "dest": "/index.html" }
   ]

@@ -1,7 +1,7 @@
 // Endpoint serverless para la cuenta maestra y sus subcuentas en Vercel.
 // Reutiliza exactamente el mismo router y middleware que el Express local.
 import express from 'express';
-import { createTeacherRouter } from '../server/teacherSecurity';
+import { createTeacherRouter } from '../server/teacherSecurity.ts';
 
 const app = express();
 app.use(express.json());

@@ -59,6 +59,29 @@ Nunca commitear `.env.local`, contraseñas ni `TEACHER_SESSION_SECRET`.
 
 Vercel sirve solo `dist/`, por lo que **no existen** los endpoints Express. En ese modo el gate solo bloquea la UI local: no hay autenticación ni autorización server-side. Para producción con seguridad real hace falta desplegar el backend (Express o serverless con base de datos) y configurar las variables anteriores.
 
+## Activar la cuenta maestra en Vercel
+
+La cuenta maestra **no existe** hasta que configuras las variables de entorno del proyecto. Sin ellas el login responde `invalid_credentials` y el botón “Subcuentas” no aparece.
+
+1. Genera el hash de la contraseña maestra:
+   ```bash
+   node --import tsx scripts/hash-teacher-password.ts 'TU_CLAVE_SEGURA'
+   ```
+   Copia `salt` y `hash`.
+2. Añade las variables en Vercel (CLI o dashboard → Settings → Environment Variables, Production):
+   ```bash
+   vercel env add TEACHER_SESSION_SECRET production
+   vercel env add TEACHERS_JSON production
+   ```
+   Valor de `TEACHERS_JSON`:
+   ```json
+   [{"id":"maestro-1","email":"docente@cea.edu.co","salt":"<salt>","hash":"<hash>","roomIds":["*"],"role":"master"}]
+   ```
+3. Redespliega: `vercel --prod`.
+4. Abre https://prueba-vial.vercel.app, inicia sesión con ese correo/clave. El botón **“Subcuentas”** aparece en el lobby porque `/api/teacher/me` devuelve `role: "master"`.
+
+La función serverless `api/teacher.ts` ya está desplegada y enruta `/api/teacher/*`.
+
 ## Verificación
 
 ```bash

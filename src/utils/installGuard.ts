@@ -36,11 +36,11 @@ export function getInstallDeviceId(): string {
 
 export async function backendAvailable(): Promise<boolean> {
   try {
-    const res = await fetch('/api/health');
+    const res = await fetch('/api/teacher/me');
     const type = res.headers.get('content-type') || '';
     if (!type.includes('application/json')) return false;
     const data = await res.json().catch(() => ({}));
-    return data?.status === 'ok';
+    return Boolean(data && 'error' in data);
   } catch {
     return false;
   }

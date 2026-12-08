@@ -21,10 +21,10 @@ export const TeacherGate: React.FC<Props> = ({ onReady }) => {
   useEffect(() => {
     void (async () => {
       try {
-        const res = await fetch('/api/health');
+        const res = await fetch('/api/teacher/me');
         const type = res.headers.get('content-type') || '';
         const data = type.includes('application/json') ? await res.json() : null;
-        if (data?.status === 'ok') {
+        if (data && 'error' in data) {
           setMode('backend');
           const saved = sessionStorage.getItem(TOKEN_KEY);
           if (saved) {

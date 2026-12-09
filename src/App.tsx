@@ -16,7 +16,7 @@ import { TeacherGate } from './components/TeacherGate';
 import { SubaccountsPanel } from './components/SubaccountsPanel';
 import { authorizeInstall } from './utils/installGuard';
 import { speechManager } from './utils/speech';
-import { Smartphone, Monitor, Columns, Download } from 'lucide-react';
+import { Smartphone, Monitor, Columns } from 'lucide-react';
 
 function computePublicBaseUrl(): string {
   if (typeof window === 'undefined') return '';
@@ -607,15 +607,6 @@ export default function App() {
           >
             <Columns className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Vista Dual</span>
-          </button>
-
-          <button
-            onClick={() => setIsInstallModalOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 rounded-xl font-bold transition shadow-sm"
-            title="Descargar o Instalar App en mi dispositivo"
-          >
-            <Download className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">Descargar App</span>
           </button>
         </div>
       )}

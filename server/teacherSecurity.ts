@@ -1,6 +1,8 @@
 // Seguridad del rol docente en el servidor Express.
 // Nunca se confía en el frontend: todas las acciones sensibles pasan por aquí.
 import { Router, type Request, type Response, type NextFunction } from 'express';
+import fs from 'fs';
+import path from 'path';
 import {
   canTransition,
   createInstallGrant,
@@ -104,6 +106,33 @@ const auditLog: AuditRecord[] = [];
 export const teacherRooms = new Map<string, TeacherRoom>();
 const subaccounts = new Map<string, Subaccount>();
 const sessionJtiByTeacher = new Map<string, Set<string>>();
+
+// Persistencia de subcuentas en disco (sobrevive reinicios del servidor / recargas).
+const SUBACCOUNTS_FILE = process.env.SUBACCOUNTS_FILE || path.join(process.cwd(), 'data', 'subaccounts.json');
+
+function loadSubaccounts(): void {
+  try {
+    if (fs.existsSync(SUBACCOUNTS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SUBACCOUNTS_FILE, 'utf8'));
+      const list = Array.isArray(parsed) ? parsed : [];
+      subaccounts.clear();
+      for (const s of list) subaccounts.set(s.id, s);
+    }
+  } catch (err) {
+    console.warn('[teacherSecurity] no se pudo cargar subcuentas desde disco:', (err as Error).message);
+  }
+}
+
+function saveSubaccounts(): void {
+  try {
+    fs.mkdirSync(path.dirname(SUBACCOUNTS_FILE), { recursive: true });
+    fs.writeFileSync(SUBACCOUNTS_FILE, JSON.stringify(Array.from(subaccounts.values()), null, 2));
+  } catch (err) {
+    console.warn('[teacherSecurity] no se pudo persistir subcuentas:', (err as Error).message);
+  }
+}
+
+loadSubaccounts();
 
 async function initTeacherSecurity() {
   for (const teacher of teachers) {
@@ -305,6 +334,7 @@ export function createTeacherRouter(): Router {
       id, code, masterId: claims.sub, label, status: 'active', deviceLimit, roomIds, createdAt: Date.now(),
     };
     subaccounts.set(id, sub);
+    saveSubaccounts();
     await appendAudit(claims.sub, id, 'subaccount.create', 'permitido', `${code} · ${email}`);
     res.status(201).json({ subaccount: publicSub(sub) });
   });
@@ -329,6 +359,7 @@ export function createTeacherRouter(): Router {
       jtis.forEach((jti) => revokedJti.add(jti));
       sessionJtiByTeacher.delete(sub.id);
     }
+    saveSubaccounts();
     await appendAudit((req as Request & { teacher?: TeacherClaims }).teacher!.sub, sub.id, 'subaccount.deactivate', 'permitido', sub.code);
     res.json({ subaccount: publicSub(sub) });
   });
@@ -337,6 +368,7 @@ export function createTeacherRouter(): Router {
     const sub = findOwnedSub(req, res);
     if (!sub) return;
     sub.status = 'active';
+    saveSubaccounts();
     await appendAudit((req as Request & { teacher?: TeacherClaims }).teacher!.sub, sub.id, 'subaccount.activate', 'permitido', sub.code);
     res.json({ subaccount: publicSub(sub) });
   });
@@ -345,6 +377,7 @@ export function createTeacherRouter(): Router {
     const sub = findOwnedSub(req, res);
     if (!sub) return;
     sub.code = `SUB-${crypto.randomUUID().replace(/-/g, '').slice(0, 4).toUpperCase()}-${crypto.randomUUID().replace(/-/g, '').slice(0, 4).toUpperCase()}`;
+    saveSubaccounts();
     await appendAudit((req as Request & { teacher?: TeacherClaims }).teacher!.sub, sub.id, 'subaccount.code.regenerate', 'permitido', sub.code);
     res.json({ subaccount: publicSub(sub) });
   });
@@ -362,6 +395,7 @@ export function createTeacherRouter(): Router {
     const teacherIndex = teachers.findIndex((t) => t.id === sub.id);
     if (teacherIndex >= 0) teachers.splice(teacherIndex, 1);
     subaccounts.delete(sub.id);
+    saveSubaccounts();
     await appendAudit(masterId, sub.id, 'subaccount.delete', 'permitido', sub.code);
     res.json({ success: true, id: sub.id });
   });

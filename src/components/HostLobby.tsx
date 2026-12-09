@@ -39,7 +39,6 @@ interface Props {
   onStartGame: () => void;
   onAddDemoPlayers: () => void;
   onRemovePlayer: (id: string) => void;
-  onExportHtml: () => void;
   onOpenInstallModal: () => void;
   joinUrl: string;
   onUpdateBaseUrl?: (newUrl: string) => void;
@@ -60,7 +59,6 @@ export const HostLobby: React.FC<Props> = ({
   onStartGame,
   onAddDemoPlayers,
   onRemovePlayer,
-  onExportHtml,
   onOpenInstallModal,
   joinUrl,
   onUpdateBaseUrl,
@@ -197,15 +195,6 @@ export const HostLobby: React.FC<Props> = ({
           >
             <Clock className="w-4 h-4 text-amber-400" />
             <span>Tiempo: {commonTimeLimit}s</span>
-          </button>
-
-          <button
-            onClick={onExportHtml}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold transition"
-            title="Descargar versión HTML autónoma de 1 solo archivo"
-          >
-            <Download className="w-4 h-4 text-emerald-400" />
-            <span>Descargar HTML Único</span>
           </button>
 
           <button

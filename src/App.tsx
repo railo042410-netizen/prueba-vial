@@ -626,7 +626,6 @@ export default function App() {
                 onStartGame={handleStartGame}
                 onAddDemoPlayers={handleAddDemoPlayers}
                 onRemovePlayer={handleRemovePlayer}
-                onExportHtml={handleExportHtml}
                 onOpenInstallModal={() => setIsInstallModalOpen(true)}
                 joinUrl={joinUrl}
                 onUpdateBaseUrl={handleUpdateBaseUrl}
@@ -708,7 +707,6 @@ export default function App() {
               onStartGame={handleStartGame}
               onAddDemoPlayers={handleAddDemoPlayers}
               onRemovePlayer={handleRemovePlayer}
-              onExportHtml={handleExportHtml}
               onOpenInstallModal={() => setIsInstallModalOpen(true)}
               joinUrl={joinUrl}
               onUpdateBaseUrl={handleUpdateBaseUrl}

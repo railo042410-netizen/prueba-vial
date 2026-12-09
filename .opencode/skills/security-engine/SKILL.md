@@ -102,7 +102,8 @@ Para aplicar el esquema en un proyecto nuevo:
 
 ## Limitaciones conocidas del esquema
 
-- Estado (sesiones, subcuentas, auditoría) en memoria → no persiste en serverless sin DB.
+- Sesiones y auditoría viven en memoria (no persisten sin base de datos).
+- Subcuentas persisten en archivo (`SUBACCOUNTS_FILE`, por defecto `data/subaccounts.json`): se cargan al arrancar y se guardan en cada mutación (crear/activar/desactivar/regenerar código/eliminar). En serverless (Vercel) el filesystem es efímero sin DB.
 - Sin MFA en el esquema base.
 - Rate limit por IP detrás de proxy puede compartirse.
 - Token en `sessionStorage` → superficie XSS.

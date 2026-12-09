@@ -12,6 +12,8 @@ Este skill captura el **esquema de seguridad validado** del sistema de cuentas m
 - Instalación/descarga con autorización.
 - Auditoría y rate limiting.
 
+Alcance: este skill contiene **únicamente el esquema de seguridad** (threat model, controles, blueprint, anti-patrones, limitaciones). **No incluye** procedimientos de UI, flujos de feature ni pasos de implementación no relacionados con seguridad.
+
 No sustituye a la skill específica del repo (`teacher-security`) cuando exista; esta skill define el **esquema genérico** que esa skill y futuras skills deben seguir.
 
 ## Threat model (resumen)

@@ -122,6 +122,27 @@ export default function App() {
   playersRef.current = players;
   const stageRef = useRef(stage);
   stageRef.current = stage;
+  const gameStateRef = useRef({ stage, currentQuestionIndex, timeRemaining });
+  gameStateRef.current = { stage, currentQuestionIndex, timeRemaining };
+
+  // Latido de estado del host: si se pierde un QUESTION_START (ntfy/pub-sub),
+  // los alumnos se autoreparan al recibir el estado actual en los próximos segundos.
+  useEffect(() => {
+    if (role !== 'host') return;
+    const sendHello = () => {
+      const s = gameStateRef.current;
+      void syncBus.send({
+        type: 'HOST_HELLO',
+        pin,
+        stage: s.stage,
+        currentQuestionIndex: s.currentQuestionIndex,
+        timeRemaining: s.timeRemaining,
+      });
+    };
+    sendHello();
+    const id = setInterval(sendHello, 2500);
+    return () => clearInterval(id);
+  }, [role, pin]);
 
   const [baseUrl, setBaseUrl] = useState<string>(computePublicBaseUrl);
 
@@ -320,6 +341,8 @@ export default function App() {
         const prior = playersRef.current.find((p) => p.id === msg.playerId);
         // A reconnected student cannot score the same question twice.
         if (!currentQ || !prior || prior.lastAnswer) return;
+        // Ignora respuestas atrasadas de una pregunta anterior (mensajes duplicados/retrasados).
+        if (typeof msg.questionIndex === 'number' && msg.questionIndex !== currentQuestionIndex) return;
 
         const isCorrect = msg.shape === currentQ.correctShape;
         // Points calculation: max 1000 pts with speed bonus
@@ -445,8 +468,22 @@ export default function App() {
       botTimeouts.push(t);
     });
 
+    // La voz nunca debe congelar la pregunta: se omiten como máximo `initialTime` ticks.
+    // Watchdog: si la síntesis no termina, se cancela y se libera el timer.
+    let skippedSpeechTicks = 0;
+    const speechWatchdog = setTimeout(() => {
+      if (isSpeechActiveRef.current) {
+        speechManager.cancel();
+        isSpeechActiveRef.current = false;
+        setIsSpeechActive(false);
+      }
+    }, (initialTime + 5) * 1000);
+
     timerRef.current = setInterval(() => {
-      if (isSpeechActiveRef.current) return;
+      if (isSpeechActiveRef.current && skippedSpeechTicks < initialTime) {
+        skippedSpeechTicks += 1;
+        return;
+      }
       setTimeRemaining((prev) => {
         if (prev <= 1) {
           if (timerRef.current) clearInterval(timerRef.current);
@@ -458,6 +495,7 @@ export default function App() {
     }, 1000);
 
     return () => {
+      clearTimeout(speechWatchdog);
       if (timerRef.current) clearInterval(timerRef.current);
       botTimeouts.forEach(clearTimeout);
     };

@@ -171,6 +171,7 @@ class SpeechManager {
             this.cache.delete(oldest);
           }
         }
+        this.apiFailures = 0; // no dejar el fallback al navegador "pegado" tras fallos previos
       } catch {
         this.apiFailures += 1;
         return 'failed';
@@ -213,14 +214,21 @@ class SpeechManager {
       const parts = this.splitText(text, 220);
       let index = 0;
       let settled = false;
+      let watchdog: number | undefined;
       const finish = () => {
         if (settled) return;
         settled = true;
+        if (watchdog !== undefined) window.clearTimeout(watchdog);
         if (this.stopCurrent === stop) this.stopCurrent = null;
         resolve();
       };
       const stop = () => { try { synth.cancel(); } catch { /* ignore */ } finish(); };
       this.stopCurrent = stop;
+      // Algunos navegadores no disparan `onend` con voces en red: watchdog obligatorio.
+      watchdog = window.setTimeout(() => {
+        try { synth.cancel(); } catch { /* ignore */ }
+        finish();
+      }, 20000);
       const next = () => {
         if (token !== this.token || index >= parts.length) { finish(); return; }
         const utterance = new SpeechSynthesisUtterance(parts[index++]);

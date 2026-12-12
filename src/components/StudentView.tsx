@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShapeType, LicenseCategory } from '../types/game';
 import { syncBus, SyncMessage } from '../utils/syncChannel';
 import { soundManager } from '../utils/sound';
@@ -68,6 +68,8 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
   // Game state from host
   const [gameStage, setGameStage] = useState<'lobby' | 'question' | 'result' | 'podium'>('lobby');
   const [questionIndex, setQuestionIndex] = useState(0);
+  const questionIndexRef = useRef(questionIndex);
+  questionIndexRef.current = questionIndex;
   const [selectedShape, setSelectedShape] = useState<ShapeType | null>(null);
   const [hasAnswered, setHasAnswered] = useState(false);
   const [answerResult, setAnswerResult] = useState<{ isCorrect: boolean; points: number } | null>(null);
@@ -133,7 +135,33 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
       const cleanMsgPin = (msg.pin || '').trim().replace(/\s+/g, '');
       if (cleanPin && cleanMsgPin && cleanMsgPin !== cleanPin) return;
 
+      if (msg.type === 'HOST_HELLO') {
+        // Estado autoritativo del host: repara estados trabados si se perdió un QUESTION_START.
+        const idx = msg.currentQuestionIndex;
+        if (idx > questionIndexRef.current) {
+          questionIndexRef.current = idx;
+          setQuestionIndex(idx);
+          setSelectedShape(null);
+          setHasAnswered(false);
+          setAnswerResult(null);
+          setGameStage('question');
+        } else if (idx === questionIndexRef.current) {
+          if (msg.stage === 'question') setGameStage('question');
+          else if (msg.stage === 'question-result') setGameStage('result');
+          else if (msg.stage === 'podium') setGameStage('podium');
+          else {
+            setGameStage('lobby');
+            setSelectedShape(null);
+            setHasAnswered(false);
+            setAnswerResult(null);
+          }
+        }
+        return;
+      }
+
       if (msg.type === 'QUESTION_START') {
+        if (msg.questionIndex < questionIndexRef.current) return;
+        questionIndexRef.current = msg.questionIndex;
         setGameStage('question');
         setQuestionIndex(msg.questionIndex);
         setSelectedShape(null);
@@ -153,8 +181,16 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
         }
       } else if (msg.type === 'PLAYER_STATE') {
         if (msg.playerId !== playerId) return;
+        const idx = msg.questionIndex;
+        if (idx < questionIndexRef.current) return; // estado atrasado de otra pregunta
+        if (idx > questionIndexRef.current) {
+          questionIndexRef.current = idx;
+          setSelectedShape(null);
+          setHasAnswered(false);
+          setAnswerResult(null);
+        }
         setScore(msg.score);
-        setQuestionIndex(msg.questionIndex);
+        setQuestionIndex(idx);
         setGameStage(
           msg.stage === 'question'
             ? 'question'
@@ -164,7 +200,7 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
             ? 'podium'
             : 'lobby'
         );
-        if (msg.lastShape) {
+        if (msg.lastShape && idx === questionIndexRef.current) {
           setSelectedShape(msg.lastShape as ShapeType);
           setHasAnswered(true);
           setAnswerResult({
@@ -177,6 +213,13 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
           setAnswerResult(null);
         }
       } else if (msg.type === 'GAME_STAGE_CHANGE') {
+        if (typeof msg.currentQuestionIndex === 'number' && msg.currentQuestionIndex > questionIndexRef.current) {
+          questionIndexRef.current = msg.currentQuestionIndex;
+          setQuestionIndex(msg.currentQuestionIndex);
+          setSelectedShape(null);
+          setHasAnswered(false);
+          setAnswerResult(null);
+        }
         if (msg.stage === 'lobby') {
           setGameStage('lobby');
           setSelectedShape(null);
@@ -257,6 +300,7 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
       playerId,
       shape,
       timeMs: Date.now(),
+      questionIndex: questionIndexRef.current,
     });
   };
 

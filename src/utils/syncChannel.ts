@@ -5,11 +5,11 @@
 // 4. ntfy.sh public pub/sub relay (fallback for standalone HTML on mobile devices)
 
 export type SyncMessage =
-  | { type: 'HOST_HELLO'; pin: string; stage: string; currentQuestionIndex: number }
+  | { type: 'HOST_HELLO'; pin: string; stage: string; currentQuestionIndex: number; timeRemaining?: number }
   | { type: 'STUDENT_JOIN'; pin: string; player: { id: string; name: string; category: string; avatar: string; score?: number } }
   | { type: 'PLAYER_STATE'; pin: string; playerId: string; score: number; stage: string; questionIndex: number; lastShape?: string; lastCorrect?: boolean; lastPoints?: number }
   | { type: 'STUDENT_LEAVE'; pin: string; playerId: string }
-  | { type: 'STUDENT_ANSWER'; pin: string; playerId: string; shape: string; timeMs: number }
+  | { type: 'STUDENT_ANSWER'; pin: string; playerId: string; shape: string; timeMs: number; questionIndex?: number }
   | { type: 'GAME_STAGE_CHANGE'; pin: string; stage: string; currentQuestionIndex: number; timeRemaining?: number; totalQuestions?: number }
   | { type: 'QUESTION_START'; pin: string; questionIndex: number; timeLimit: number }
   | { type: 'QUESTION_TIME_UP'; pin: string; questionIndex: number; correctShape: string }
@@ -199,7 +199,7 @@ class MultiTierSyncChannel {
           await fetch('/api/game/answer', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pin, playerId: msg.playerId, shape: msg.shape, timeMs: msg.timeMs }),
+            body: JSON.stringify({ pin, playerId: msg.playerId, shape: msg.shape, timeMs: msg.timeMs, questionIndex: msg.questionIndex }),
           });
         } else if (msg.type === 'PLAYER_STATE') {
           await fetch('/api/game/score', {

@@ -14,6 +14,7 @@ import { InstallAppModal } from './components/InstallAppModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TeacherGate } from './components/TeacherGate';
 import { SubaccountsPanel } from './components/SubaccountsPanel';
+import { JoinQrBadge } from './components/JoinQrBadge';
 import { authorizeInstall } from './utils/installGuard';
 import { speechManager } from './utils/speech';
 import { Smartphone, Monitor, Columns } from 'lucide-react';
@@ -792,6 +793,11 @@ export default function App() {
             />
           )}
         </>
+      )}
+
+      {/* QR siempre visible en el proyector (excepto en el lobby, que ya tiene el QR grande) */}
+      {(role === 'host' || dualView) && stage !== 'lobby' && (
+        <JoinQrBadge url={joinUrl} pin={pin} />
       )}
 
       <SubaccountsPanel isOpen={isSubaccountsOpen} onClose={() => setIsSubaccountsOpen(false)} />

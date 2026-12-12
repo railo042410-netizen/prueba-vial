@@ -4,6 +4,7 @@
   "framework": "vite",
   "routes": [
     { "src": "^/api/teacher(/.*)?$", "dest": "/api/teacher" },
+    { "src": "^/api/tts$", "dest": "/api/tts" },
     { "handle": "filesystem" },
     { "src": "/.*", "dest": "/index.html" }
   ]

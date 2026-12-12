@@ -9,7 +9,6 @@ const OPTION_LABELS: Record<ShapeType, string> = {
 
 const VOICE_KEY = 'vialkahoot_voice_enabled';
 const API_VOICE = 'es-ES-XimenaNeural';
-const PAUSE_MARKER = '⟦pausa⟧';
 const MAX_API_TEXT = 800;
 
 const FEMALE_HINTS = [
@@ -112,8 +111,8 @@ class SpeechManager {
 
   private buildQuestionText(question: Question): string {
     const options = question.options.map((o) => `${OPTION_LABELS[o.shape]}: ${o.text}`);
-    // El servidor convierte el marcador en <break time="350ms"/> para una lectura más natural.
-    return `${question.question}${PAUSE_MARKER}Las opciones son:${PAUSE_MARKER}${options.join(PAUSE_MARKER)}.`;
+    // Puntuación natural (sin SSML): el problema del enunciado se separa con pausa y las opciones con punto.
+    return `${question.question} Las opciones son: ${options.join('. ')}.`;
   }
 
   speakQuestion(question: Question): Promise<void> {
@@ -208,13 +207,12 @@ class SpeechManager {
   }
 
   private speakViaBrowser(text: string, token: number): Promise<void> {
-    const spoken = text.replace(/⟦pausa⟧/g, '. ');
-    if (!('speechSynthesis' in window) || !spoken.trim()) return Promise.resolve();
+    if (!('speechSynthesis' in window) || !text.trim()) return Promise.resolve();
     return new Promise<void>((resolve) => {
       const synth = window.speechSynthesis;
       try { synth.cancel(); } catch { /* ignore */ }
       if (!this.voicesLoaded) this.refreshVoices();
-      const parts = this.splitText(spoken, 220);
+      const parts = this.splitText(text, 220);
       let index = 0;
       let settled = false;
       let watchdog: number | undefined;

@@ -27,6 +27,7 @@ import {
   Plus,
   Minus,
   Edit3,
+  Shuffle,
 } from 'lucide-react';
 import { soundManager } from '../utils/sound';
 
@@ -44,6 +45,8 @@ interface Props {
   onUpdateBaseUrl?: (newUrl: string) => void;
   onOpenDualView?: () => void;
   onUpdateGlobalTime?: (newSeconds: number) => void;
+  randomMode: boolean;
+  onToggleRandomMode: () => void;
   voiceEnabled: boolean;
   onToggleVoice: () => void;
   isMaster?: boolean;
@@ -64,6 +67,8 @@ export const HostLobby: React.FC<Props> = ({
   onUpdateBaseUrl,
   onOpenDualView,
   onUpdateGlobalTime,
+  randomMode,
+  onToggleRandomMode,
   voiceEnabled,
   onToggleVoice,
   isMaster,
@@ -195,6 +200,20 @@ export const HostLobby: React.FC<Props> = ({
           >
             <Clock className="w-4 h-4 text-amber-400" />
             <span>Tiempo: {commonTimeLimit}s</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleRandomMode}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+              randomMode
+                ? 'bg-purple-500 text-white border-purple-400 shadow-md'
+                : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+            }`}
+            title={randomMode ? 'Desactivar orden aleatorio de preguntas' : 'Activar orden aleatorio de preguntas'}
+          >
+            <Shuffle className="w-4 h-4" />
+            <span>Aleatorio {randomMode ? 'ON' : 'OFF'}</span>
           </button>
 
           <button

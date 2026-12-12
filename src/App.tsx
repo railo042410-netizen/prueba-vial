@@ -66,6 +66,17 @@ function loadQuestions(): Question[] {
   return DEFAULT_QUESTIONS;
 }
 
+// Fisher-Yates con entropy criptográfica para el modo aleatorio.
+function shuffleQuestions(list: Question[]): Question[] {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const rand = crypto.getRandomValues(new Uint32Array(1))[0] / 0x100000000;
+    const j = Math.floor(rand * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 export default function App() {
   // Detect role from URL query param
   const urlParams = new URLSearchParams(window.location.search);
@@ -109,6 +120,22 @@ export default function App() {
   });
 
   const [questions, setQuestions] = useState<Question[]>(loadQuestions);
+  const [gameQuestions, setGameQuestions] = useState<Question[]>(questions);
+  const [randomMode, setRandomMode] = useState(() => {
+    try {
+      return localStorage.getItem('vialkahoot_random_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleRandomMode = useCallback(() => {
+    setRandomMode((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('vialkahoot_random_mode', String(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
 
   const [isQuestionManagerOpen, setIsQuestionManagerOpen] = useState(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
@@ -338,7 +365,7 @@ export default function App() {
         });
         soundManager.playChime();
       } else if (msg.type === 'STUDENT_ANSWER') {
-        const currentQ = questions[currentQuestionIndex];
+        const currentQ = gameQuestions[currentQuestionIndex];
         const prior = playersRef.current.find((p) => p.id === msg.playerId);
         // A reconnected student cannot score the same question twice.
         if (!currentQ || !prior || prior.lastAnswer) return;
@@ -432,7 +459,7 @@ export default function App() {
       return;
     }
 
-    const currentQ = questions[currentQuestionIndex];
+    const currentQ = gameQuestions[currentQuestionIndex];
     const initialTime = currentQ?.timeLimit || 20;
     setTimeRemaining(initialTime);
 
@@ -504,7 +531,7 @@ export default function App() {
 
   // When question time runs out
   const handleTimeUp = () => {
-    const currentQ = questions[currentQuestionIndex];
+    const currentQ = gameQuestions[currentQuestionIndex];
     syncBus.send({
       type: 'QUESTION_TIME_UP',
       pin,
@@ -516,6 +543,8 @@ export default function App() {
 
   const handleStartGame = () => {
     if (players.length === 0) return;
+    // Modo aleatorio: se baraja el orden solo al iniciar, sin tocar el banco editado.
+    setGameQuestions(randomMode ? shuffleQuestions(questions) : questions);
     setCurrentQuestionIndex(0);
     // Reset answers
     setPlayers((prev) =>
@@ -536,7 +565,7 @@ export default function App() {
   };
 
   const handleNextQuestion = () => {
-    if (currentQuestionIndex + 1 >= questions.length) {
+    if (currentQuestionIndex + 1 >= gameQuestions.length) {
       setStage('podium');
       const sorted = [...players].sort((a, b) => b.score - a.score);
       syncBus.send({
@@ -558,6 +587,7 @@ export default function App() {
   };
 
   const handleRestartGame = () => {
+    setGameQuestions(randomMode ? shuffleQuestions(questions) : questions);
     setPlayers((prev) =>
       prev.map((p) => ({ ...p, score: 0, streak: 0, lastAnswer: undefined }))
     );
@@ -587,7 +617,7 @@ export default function App() {
       stage: 'lobby',
       currentQuestionIndex: 0,
       timeRemaining: 20,
-      totalQuestions: questions.length,
+      totalQuestions: gameQuestions.length,
     });
   };
 
@@ -670,6 +700,8 @@ export default function App() {
                 onUpdateBaseUrl={handleUpdateBaseUrl}
                 onOpenDualView={() => setDualView(true)}
                 onUpdateGlobalTime={handleUpdateGlobalTime}
+                randomMode={randomMode}
+                onToggleRandomMode={handleToggleRandomMode}
                 isMaster={isMaster}
                 onOpenSubaccounts={() => setIsSubaccountsOpen(true)}
                 voiceEnabled={voiceEnabled}
@@ -678,9 +710,9 @@ export default function App() {
             )}
             {stage === 'question' && (
               <HostQuestion
-                question={questions[currentQuestionIndex]}
+                question={gameQuestions[currentQuestionIndex]}
                 questionIndex={currentQuestionIndex}
-                totalQuestions={questions.length}
+                totalQuestions={gameQuestions.length}
                 timeRemaining={timeRemaining}
                 totalAnswers={totalAnswers}
                 totalPlayers={players.length}
@@ -695,12 +727,12 @@ export default function App() {
             )}
             {stage === 'question-result' && (
               <HostResults
-                question={questions[currentQuestionIndex]}
+                question={gameQuestions[currentQuestionIndex]}
                 questionIndex={currentQuestionIndex}
-                totalQuestions={questions.length}
+                totalQuestions={gameQuestions.length}
                 players={players}
                 onNextQuestion={handleNextQuestion}
-                isLastQuestion={currentQuestionIndex + 1 >= questions.length}
+                isLastQuestion={currentQuestionIndex + 1 >= gameQuestions.length}
                 onCancelGame={handleBackToLobby}
               />
             )}
@@ -751,6 +783,8 @@ export default function App() {
               onUpdateBaseUrl={handleUpdateBaseUrl}
               onOpenDualView={() => setDualView(true)}
               onUpdateGlobalTime={handleUpdateGlobalTime}
+              randomMode={randomMode}
+              onToggleRandomMode={handleToggleRandomMode}
                 isMaster={isMaster}
                 onOpenSubaccounts={() => setIsSubaccountsOpen(true)}
                 voiceEnabled={voiceEnabled}
@@ -759,9 +793,9 @@ export default function App() {
           )}
           {stage === 'question' && (
             <HostQuestion
-              question={questions[currentQuestionIndex]}
+              question={gameQuestions[currentQuestionIndex]}
               questionIndex={currentQuestionIndex}
-              totalQuestions={questions.length}
+              totalQuestions={gameQuestions.length}
               timeRemaining={timeRemaining}
               totalAnswers={totalAnswers}
               totalPlayers={players.length}
@@ -776,12 +810,12 @@ export default function App() {
           )}
           {stage === 'question-result' && (
             <HostResults
-              question={questions[currentQuestionIndex]}
+              question={gameQuestions[currentQuestionIndex]}
               questionIndex={currentQuestionIndex}
-              totalQuestions={questions.length}
+              totalQuestions={gameQuestions.length}
               players={players}
               onNextQuestion={handleNextQuestion}
-              isLastQuestion={currentQuestionIndex + 1 >= questions.length}
+              isLastQuestion={currentQuestionIndex + 1 >= gameQuestions.length}
               onCancelGame={handleBackToLobby}
             />
           )}

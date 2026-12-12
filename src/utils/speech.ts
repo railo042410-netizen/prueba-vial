@@ -8,7 +8,8 @@ const OPTION_LABELS: Record<ShapeType, string> = {
 };
 
 const VOICE_KEY = 'vialkahoot_voice_enabled';
-const API_VOICE = 'es-MX-DaliaNeural';
+const VOICES = ['es-MX-DaliaNeural', 'es-CL-CatalinaNeural'];
+const API_VOICE = VOICES[0];
 const MAX_API_TEXT = 800;
 
 const FEMALE_HINTS = [
@@ -115,26 +116,33 @@ class SpeechManager {
     return `${question.question} Las opciones son: ${options.join('. ')}.`;
   }
 
-  speakQuestion(question: Question): Promise<void> {
-    if (!this.enabled) return Promise.resolve();
-    return this.speak(this.buildQuestionText(question));
+  // Alterna Dalia y Catalina de forma determinista: la misma pregunta siempre usa la misma voz.
+  private voiceForQuestion(question: Question): string {
+    let sum = 0;
+    for (let i = 0; i < question.id.length; i++) sum += question.id.charCodeAt(i);
+    return VOICES[sum % VOICES.length];
   }
 
-  speak(text: string): Promise<void> {
+  speakQuestion(question: Question): Promise<void> {
+    if (!this.enabled) return Promise.resolve();
+    return this.speak(this.buildQuestionText(question), this.voiceForQuestion(question));
+  }
+
+  speak(text: string, voice: string = API_VOICE): Promise<void> {
     if (!this.enabled || !text.trim()) return Promise.resolve();
     this.cancel();
     const token = this.token;
     return new Promise<void>((resolve) => {
       this.pendingResolve = resolve;
-      void this.run(text, token);
+      void this.run(text, token, voice);
     });
   }
 
-  private async run(text: string, token: number) {
+  private async run(text: string, token: number, voice: string) {
     const chunks = this.splitText(text, MAX_API_TEXT);
     for (let i = 0; i < chunks.length; i++) {
       if (token !== this.token) return;
-      const result = await this.playViaApi(chunks[i], token);
+      const result = await this.playViaApi(chunks[i], token, voice);
       if (token !== this.token) return;
       if (result === 'ended') continue;
       if (result === 'cancelled') return;
@@ -145,16 +153,16 @@ class SpeechManager {
     this.finish(token);
   }
 
-  private async playViaApi(text: string, token: number): Promise<'ended' | 'failed' | 'cancelled'> {
+  private async playViaApi(text: string, token: number, voice: string): Promise<'ended' | 'failed' | 'cancelled'> {
     if (this.apiFailures >= 2) return 'failed';
-    const key = `${API_VOICE}::${text}`;
+    const key = `${voice}::${text}`;
     let url = this.cache.get(key);
     if (!url) {
       try {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 8000);
         const response = await fetch(
-          `/api/tts?voice=${encodeURIComponent(API_VOICE)}&text=${encodeURIComponent(text)}`,
+          `/api/tts?voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(text)}`,
           { signal: controller.signal }
         );
         clearTimeout(timeout);

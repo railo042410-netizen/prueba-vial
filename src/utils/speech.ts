@@ -8,7 +8,7 @@ const OPTION_LABELS: Record<ShapeType, string> = {
 };
 
 const VOICE_KEY = 'vialkahoot_voice_enabled';
-const API_VOICE = 'es-ES-XimenaNeural';
+const API_VOICE = 'es-MX-DaliaNeural';
 const MAX_API_TEXT = 800;
 
 const FEMALE_HINTS = [

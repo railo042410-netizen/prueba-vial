@@ -115,8 +115,17 @@ export default function App() {
   const [dualView, setDualView] = useState(false);
 
   // --- HOST STATE ---
+  // El PIN debe sobrevivir recargas: si cambia, los alumnos ya conectados dejan de sincronizar.
   const [pin, setPin] = useState(() => {
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    try {
+      const saved = localStorage.getItem('vialkahoot_host_pin');
+      if (saved && /^\d{6}$/.test(saved)) return saved;
+    } catch {
+      // ignore
+    }
+    const fresh = Math.floor(100000 + Math.random() * 900000).toString();
+    try { localStorage.setItem('vialkahoot_host_pin', fresh); } catch { /* ignore */ }
+    return fresh;
   });
 
   const [questions, setQuestions] = useState<Question[]>(loadQuestions);
@@ -240,6 +249,7 @@ export default function App() {
 
   const handleRegeneratePin = () => {
     const newPin = Math.floor(100000 + Math.random() * 900000).toString();
+    try { localStorage.setItem('vialkahoot_host_pin', newPin); } catch { /* ignore */ }
     setPin(newPin);
   };
 

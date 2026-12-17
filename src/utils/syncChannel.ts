@@ -244,14 +244,20 @@ class MultiTierSyncChannel {
       }
     }
 
-    // 4. Send to ntfy.sh public pub/sub for standalone cross-device fallback
+    // 4. Publicar en ntfy.sh vía relay propio: ntfy bloquea POSTs con Origin de navegador.
     try {
+      const relay = await fetch(`/api/relay?topic=${encodeURIComponent(pin)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(msg),
+      });
+      if (!relay.ok) throw new Error('relay failed');
+    } catch {
+      // Fallback para el HTML autónomo (sin relay): publicación directa.
       fetch(`https://ntfy.sh/vialkahoot_${pin}`, {
         method: 'POST',
         body: JSON.stringify(msg),
       }).catch(() => {});
-    } catch {
-      // Ignore
     }
   }
 }

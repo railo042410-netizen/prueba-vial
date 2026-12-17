@@ -5,6 +5,7 @@
   "routes": [
     { "src": "^/api/teacher(/.*)?$", "dest": "/api/teacher" },
     { "src": "^/api/tts$", "dest": "/api/tts" },
+    { "src": "^/api/relay$", "dest": "/api/relay" },
     { "handle": "filesystem" },
     { "src": "/.*", "dest": "/index.html" }
   ]

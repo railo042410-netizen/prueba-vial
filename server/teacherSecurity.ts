@@ -111,11 +111,23 @@ const sessionJtiByTeacher = new Map<string, Set<string>>();
 const SUBACCOUNTS_FILE = process.env.SUBACCOUNTS_FILE || path.join(process.cwd(), 'data', 'subaccounts.json');
 
 function loadSubaccounts(): void {
+  // En Vercel el filesystem es efímero: SUBACCOUNTS_JSON es la fuente durable.
+  try {
+    const rawEnv = process.env.SUBACCOUNTS_JSON;
+    if (rawEnv) {
+      const parsed = JSON.parse(rawEnv);
+      const list = Array.isArray(parsed) ? parsed : [];
+      subaccounts.clear();
+      for (const s of list) subaccounts.set(s.id, s);
+    }
+  } catch (err) {
+    console.warn('[teacherSecurity] SUBACCOUNTS_JSON inválido:', (err as Error).message);
+  }
+  // En servidor local, el archivo sobrepone/agrega estados recientes.
   try {
     if (fs.existsSync(SUBACCOUNTS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(SUBACCOUNTS_FILE, 'utf8'));
       const list = Array.isArray(parsed) ? parsed : [];
-      subaccounts.clear();
       for (const s of list) subaccounts.set(s.id, s);
     }
   } catch (err) {

@@ -410,6 +410,8 @@ export default function App() {
         const prior = playersRef.current.find((p) => p.id === msg.playerId);
         // A reconnected student cannot score the same question twice.
         if (!currentQ || !prior || prior.lastAnswer) return;
+        // Ignora respuestas atrasadas de mensajes duplicados/rejugados (más de 15 s).
+        if (typeof msg.timeMs === 'number' && Date.now() - msg.timeMs > 15000) return;
         // Ignora respuestas atrasadas de una pregunta anterior (mensajes duplicados/retrasados).
         if (typeof msg.questionIndex === 'number' && msg.questionIndex !== currentQuestionIndex) return;
 

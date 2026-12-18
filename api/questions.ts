@@ -14,6 +14,7 @@ function validQuestions(list: unknown): list is Array<Record<string, unknown>> {
     Array.isArray(list) &&
     list.length > 0 &&
     list.length <= 300 &&
+    !JSON.stringify(list).includes(String.fromCharCode(0xfffd)) &&
     list.every(
       (q) =>
         q &&
@@ -39,7 +40,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   if (req.method === 'GET') {
     try {
-      const upstream = await fetch(objectUrl, { headers, cache: 'no-store' });
+      const upstream = await fetch(`${objectUrl}?t=${Date.now()}`, { headers, cache: 'no-store' });
       if (!upstream.ok) {
         res.statusCode = 200;
         res.setHeader('Cache-Control', 'private, no-cache, no-store, max-age=0, must-revalidate');

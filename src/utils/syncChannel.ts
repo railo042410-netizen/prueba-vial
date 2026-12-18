@@ -327,14 +327,17 @@ class MultiTierSyncChannel {
     }
 
     // Persistir en el estado de juego (Supabase): sincronización confiable entre dispositivos.
-    try {
-      await fetch(`/api/game?pin=${encodeURIComponent(pin)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ msg }),
-      });
-    } catch {
-      // ntfy / BroadcastChannel siguen como respaldo.
+    // El latido HOST_HELLO NO se persiste: llenaría el log y desplazaría respuestas.
+    if (msg.type !== 'HOST_HELLO') {
+      try {
+        await fetch(`/api/game?pin=${encodeURIComponent(pin)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ msg }),
+        });
+      } catch {
+        // ntfy / BroadcastChannel siguen como respaldo.
+      }
     }
 
     // 4. Publicar en ntfy.sh vía relay propio: ntfy bloquea POSTs con Origin de navegador.

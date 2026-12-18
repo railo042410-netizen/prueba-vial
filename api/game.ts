@@ -1,7 +1,8 @@
-// Estado de juego persistente en Supabase Storage (sin dependencias externas).
-// Reemplaza a ntfy como transporte authoritative entre el proyector y los alumnos.
-const MAX_EVENTS = 120;
+// Estado de juego persistente en Supabase Storage.
+// Cada mensaje se guarda como objeto independiente: escrituras atómicas, sin
+// carreras de lectura-modificación-escritura entre el host y los alumnos.
 const BUCKET = 'vial_game';
+const MAX_EVENTS = 150;
 
 function getPin(req: any): string {
   try {
@@ -18,34 +19,46 @@ function credentials() {
   return { url, key, headers: { apikey: key, Authorization: `Bearer ${key}` } };
 }
 
-async function readState(pin: string) {
-  const { url, headers } = credentials();
-  try {
-    const res = await fetch(`${url}/storage/v1/object/${BUCKET}/${pin}.json`, { headers, cache: 'no-store' });
-    if (!res.ok) return { events: [] as Array<{ id: string; msg: any }>, updatedAt: 0 };
-    const data = await res.json();
-    return { events: Array.isArray(data?.events) ? data.events : [], updatedAt: data?.updatedAt || 0 };
-  } catch {
-    return { events: [] as Array<{ id: string; msg: any }>, updatedAt: 0 };
-  }
+function noCache(res: any) {
+  res.setHeader('Cache-Control', 'private, no-cache, no-store, max-age=0, must-revalidate');
+  res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
 }
 
-async function writeState(pin: string, state: { events: Array<{ id: string; msg: any }>; updatedAt: number }): Promise<boolean> {
-  const { url, key } = credentials();
+async function readEvents(pin: string) {
+  const { url, headers } = credentials();
+  const prefix = `events/${pin}/`;
   try {
-    const res = await fetch(`${url}/storage/v1/object/${BUCKET}/${pin}.json`, {
+    const listRes = await fetch(`${url}/storage/v1/object/list/${BUCKET}`, {
       method: 'POST',
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-        'Content-Type': 'application/json',
-        'x-upsert': 'true',
-      },
-      body: JSON.stringify(state),
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prefix,
+        limit: MAX_EVENTS,
+        offset: 0,
+        sortBy: { column: 'name', order: 'asc' },
+      }),
+      cache: 'no-store',
     });
-    return res.ok;
+    if (!listRes.ok) return [] as Array<{ id: string; msg: any }>;
+    const items = await listRes.json();
+    if (!Array.isArray(items)) return [] as Array<{ id: string; msg: any }>;
+    const events = await Promise.all(
+      items.map(async (item: any) => {
+        try {
+          const objRes = await fetch(`${url}/storage/v1/object/${BUCKET}/${prefix}${encodeURIComponent(item.name)}`, {
+            headers,
+            cache: 'no-store',
+          });
+          if (!objRes.ok) return null;
+          return await objRes.json();
+        } catch {
+          return null;
+        }
+      })
+    );
+    return events.filter((e): e is { id: string; msg: any } => Boolean(e?.id && e?.msg));
   } catch {
-    return false;
+    return [] as Array<{ id: string; msg: any }>;
   }
 }
 
@@ -62,19 +75,19 @@ export default async function handler(req: any, res: any): Promise<void> {
     res.end(JSON.stringify({ error: 'Invalid PIN' }));
     return;
   }
-  if (!credentials().url || !credentials().key) {
+  const { url, key, headers } = credentials();
+  if (!url || !key) {
     res.statusCode = 503;
     res.end(JSON.stringify({ error: 'Storage not configured' }));
     return;
   }
 
   if (req.method === 'GET') {
-    const state = await readState(pin);
+    const events = await readEvents(pin);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Cache-Control', 'private, no-cache, no-store, max-age=0, must-revalidate');
-    res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
-    res.end(JSON.stringify(state));
+    noCache(res);
+    res.end(JSON.stringify({ events, updatedAt: Date.now() }));
     return;
   }
 
@@ -108,10 +121,22 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
 
-  const state = await readState(pin);
-  state.events = [...state.events, { id: crypto.randomUUID(), msg }].slice(-MAX_EVENTS);
-  state.updatedAt = Date.now();
-  const ok = await writeState(pin, state);
-  res.statusCode = ok ? 200 : 502;
-  res.end(JSON.stringify(ok ? { ok: true } : { error: 'Storage write failed' }));
+  const id = crypto.randomUUID();
+  const name = `${String(Date.now()).padStart(13, '0')}-${id}.json`;
+  try {
+    const upstream = await fetch(`${url}/storage/v1/object/${BUCKET}/events/${pin}/${name}`, {
+      method: 'POST',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ id, msg }),
+    });
+    res.statusCode = upstream.ok ? 200 : 502;
+    res.end(JSON.stringify(upstream.ok ? { ok: true } : { error: 'Storage write failed' }));
+  } catch {
+    res.statusCode = 502;
+    res.end(JSON.stringify({ error: 'Storage write failed' }));
+  }
 }

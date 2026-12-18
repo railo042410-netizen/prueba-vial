@@ -506,8 +506,9 @@ export default function App() {
       botTimeouts.push(t);
     });
 
-    // La voz nunca debe congelar la pregunta: se omiten como máximo `initialTime` ticks.
-    // Watchdog: si la síntesis no termina, se cancela y se libera el timer.
+    // Tope duro a la pausa por voz: aunque se pulse "Escuchar" varias veces,
+    // la pregunta siempre termina (como máximo la mitad de su tiempo, 10 s).
+    const maxSpeechSkips = Math.min(10, Math.floor(initialTime / 2));
     let skippedSpeechTicks = 0;
     const speechWatchdog = setTimeout(() => {
       if (isSpeechActiveRef.current) {
@@ -515,10 +516,10 @@ export default function App() {
         isSpeechActiveRef.current = false;
         setIsSpeechActive(false);
       }
-    }, (initialTime + 5) * 1000);
+    }, (initialTime + maxSpeechSkips + 5) * 1000);
 
     timerRef.current = setInterval(() => {
-      if (isSpeechActiveRef.current && skippedSpeechTicks < initialTime) {
+      if (isSpeechActiveRef.current && skippedSpeechTicks < maxSpeechSkips) {
         skippedSpeechTicks += 1;
         return;
       }

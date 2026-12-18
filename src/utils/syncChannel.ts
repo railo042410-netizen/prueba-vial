@@ -32,6 +32,9 @@ class MultiTierSyncChannel {
   private sseSource: EventSource | null = null;
   private currentPin: string = '';
   private pollingTimer: NodeJS.Timeout | null = null;
+  private ntfyPollTimer: NodeJS.Timeout | null = null;
+  private ntfyLastId = '';
+  private ntfySeen = new Set<string>();
 
   constructor() {
     // 1. BroadcastChannel
@@ -75,6 +78,12 @@ class MultiTierSyncChannel {
       clearInterval(this.pollingTimer);
       this.pollingTimer = null;
     }
+    if (this.ntfyPollTimer) {
+      clearInterval(this.ntfyPollTimer);
+      this.ntfyPollTimer = null;
+    }
+    this.ntfyLastId = '';
+    this.ntfySeen.clear();
 
     // Connect to backend Server-Sent Events if running in web environment
     if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
@@ -107,12 +116,13 @@ class MultiTierSyncChannel {
       }
     }
 
-    // Optional ntfy.sh relay for cross-device standalone usage
+    // ntfy.sh: SSE en tiempo real + sondeo del historial por si se pierde un mensaje.
     try {
       const ntfySource = new EventSource(`https://ntfy.sh/vialkahoot_${cleanPin}/sse`);
       ntfySource.onmessage = (e) => {
         try {
           const payload = JSON.parse(e.data);
+          if (payload?.id) this.rememberNtfy(payload.id);
           if (payload && payload.message) {
             const parsed = JSON.parse(payload.message);
             if (parsed && parsed.type) {
@@ -126,6 +136,40 @@ class MultiTierSyncChannel {
     } catch {
       // Ignore
     }
+    this.startNtfyPolling(cleanPin);
+  }
+
+  private rememberNtfy(id: string): void {
+    if (this.ntfySeen.has(id)) return;
+    this.ntfySeen.add(id);
+    this.ntfyLastId = id;
+    if (this.ntfySeen.size > 300) {
+      const oldest = this.ntfySeen.values().next().value;
+      if (oldest) this.ntfySeen.delete(oldest);
+    }
+  }
+
+  // Recupera mensajes que el SSE pudo perder (red, reconexión, límites).
+  private startNtfyPolling(pin: string): void {
+    this.ntfyPollTimer = setInterval(async () => {
+      try {
+        const url = `https://ntfy.sh/vialkahoot_${pin}/json?since=${encodeURIComponent(this.ntfyLastId)}`;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const text = await res.text();
+        for (const line of text.split('\n')) {
+          if (!line.trim()) continue;
+          const payload = JSON.parse(line);
+          if (!payload?.id || this.ntfySeen.has(payload.id)) continue;
+          this.rememberNtfy(payload.id);
+          if (payload.event !== 'message' || !payload.message) continue;
+          const parsed = JSON.parse(payload.message);
+          if (parsed && parsed.type) this.notify(parsed);
+        }
+      } catch {
+        // Ignore: el SSE sigue activo.
+      }
+    }, 4000);
   }
 
   private startPolling(pin: string) {

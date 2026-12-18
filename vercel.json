@@ -7,6 +7,7 @@
     { "src": "^/api/tts$", "dest": "/api/tts" },
     { "src": "^/api/relay$", "dest": "/api/relay" },
     { "src": "^/api/game$", "dest": "/api/game" },
+    { "src": "^/api/questions$", "dest": "/api/questions" },
     { "handle": "filesystem" },
     { "src": "/.*", "dest": "/index.html" }
   ]

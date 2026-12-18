@@ -138,6 +138,29 @@ export default function App() {
     }
   });
 
+  // Carga el banco guardado en la base de datos; si no existe, lo inicializa con el banco local.
+  useEffect(() => {
+    let cancelled = false;
+    const initial = loadQuestions();
+    fetch('/api/questions', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (Array.isArray(data?.questions) && data.questions.length > 0) {
+          setQuestions(data.questions as Question[]);
+          try { localStorage.setItem('vialkahoot_questions', JSON.stringify(data.questions)); } catch { /* ignore */ }
+        } else {
+          void fetch('/api/questions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ questions: initial }),
+          }).catch(() => { /* modo sin backend */ });
+        }
+      })
+      .catch(() => { /* modo sin backend */ });
+    return () => { cancelled = true; };
+  }, []);
+
   const handleToggleRandomMode = useCallback(() => {
     setRandomMode((prev) => {
       const next = !prev;
@@ -217,15 +240,24 @@ export default function App() {
   const cleanBase = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const joinUrl = `${cleanBase}?pin=${pin}&role=student`;
 
-  // Save questions to localStorage
-  const handleSaveQuestions = (updated: Question[]) => {
+  // Guarda el banco en el navegador y en la base de datos (definitivo para todos los dispositivos).
+  const persistQuestions = (updated: Question[]) => {
     setQuestions(updated);
     try {
       localStorage.setItem('vialkahoot_questions', JSON.stringify(updated));
     } catch (e) {
       console.warn('Could not save to localStorage:', e);
     }
+    void fetch('/api/questions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questions: updated }),
+    }).catch(() => {
+      console.warn('Could not save questions to the server');
+    });
   };
+
+  const handleSaveQuestions = (updated: Question[]) => persistQuestions(updated);
 
   // Update time limit globally for all questions in this session
   const handleUpdateGlobalTime = (newSeconds: number) => {
@@ -233,12 +265,11 @@ export default function App() {
       ...q,
       timeLimit: newSeconds,
     }));
-    setQuestions(updated);
+    persistQuestions(updated);
     try {
-      localStorage.setItem('vialkahoot_questions', JSON.stringify(updated));
       localStorage.setItem('vialkahoot_default_time_limit', newSeconds.toString());
     } catch (e) {
-      console.warn('Could not save to localStorage:', e);
+      console.warn('Could not save default time:', e);
     }
   };
 

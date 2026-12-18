@@ -42,12 +42,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       const upstream = await fetch(objectUrl, { headers, cache: 'no-store' });
       if (!upstream.ok) {
         res.statusCode = 200;
+        res.setHeader('Cache-Control', 'private, no-cache, no-store, max-age=0, must-revalidate');
+        res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
         res.end(JSON.stringify({ questions: null }));
         return;
       }
       const data = await upstream.json();
       res.statusCode = 200;
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', 'private, no-cache, no-store, max-age=0, must-revalidate');
+      res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
       res.end(JSON.stringify({ questions: Array.isArray(data?.questions) ? data.questions : null, updatedAt: data?.updatedAt || 0 }));
     } catch {
       res.statusCode = 200;

@@ -72,7 +72,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     const state = await readState(pin);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'private, no-cache, no-store, max-age=0, must-revalidate');
+    res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
     res.end(JSON.stringify(state));
     return;
   }

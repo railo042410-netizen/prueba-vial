@@ -151,7 +151,7 @@ class MultiTierSyncChannel {
   private startGamePolling(pin: string): void {
     this.gamePollTimer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/game?pin=${encodeURIComponent(pin)}`, { cache: 'no-store' });
+        const res = await fetch(`/api/game?pin=${encodeURIComponent(pin)}&t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
         const events = Array.isArray(data?.events) ? data.events : [];

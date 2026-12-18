@@ -142,7 +142,7 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     const initial = loadQuestions();
-    fetch('/api/questions', { cache: 'no-store' })
+    fetch('/api/questions?t=' + Date.now(), { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled) return;

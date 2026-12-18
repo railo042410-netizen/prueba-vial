@@ -35,6 +35,8 @@ class MultiTierSyncChannel {
   private ntfyPollTimer: NodeJS.Timeout | null = null;
   private ntfyLastId = '';
   private ntfySeen = new Set<string>();
+  private gamePollTimer: NodeJS.Timeout | null = null;
+  private gameSeen = new Set<string>();
 
   constructor() {
     // 1. BroadcastChannel
@@ -82,8 +84,13 @@ class MultiTierSyncChannel {
       clearInterval(this.ntfyPollTimer);
       this.ntfyPollTimer = null;
     }
+    if (this.gamePollTimer) {
+      clearInterval(this.gamePollTimer);
+      this.gamePollTimer = null;
+    }
     this.ntfyLastId = '';
     this.ntfySeen.clear();
+    this.gameSeen.clear();
 
     // Connect to backend Server-Sent Events if running in web environment
     if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
@@ -137,6 +144,30 @@ class MultiTierSyncChannel {
       // Ignore
     }
     this.startNtfyPolling(cleanPin);
+    this.startGamePolling(cleanPin);
+  }
+
+  // Estado de juego en Supabase: transporte authoritative entre dispositivos.
+  private startGamePolling(pin: string): void {
+    this.gamePollTimer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/game?pin=${encodeURIComponent(pin)}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const events = Array.isArray(data?.events) ? data.events : [];
+        for (const ev of events) {
+          if (!ev?.id || this.gameSeen.has(ev.id)) continue;
+          this.gameSeen.add(ev.id);
+          if (ev.msg?.type) this.notify(ev.msg);
+        }
+        if (this.gameSeen.size > 500) {
+          const oldest = this.gameSeen.values().next().value;
+          if (oldest) this.gameSeen.delete(oldest);
+        }
+      } catch {
+        // Sin estado aún: se reintenta en el próximo ciclo.
+      }
+    }, 2000);
   }
 
   private rememberNtfy(id: string): void {
@@ -286,6 +317,17 @@ class MultiTierSyncChannel {
       } catch (err) {
         console.warn('Server API push failed, relying on pub/sub:', err);
       }
+    }
+
+    // Persistir en el estado de juego (Supabase): sincronización confiable entre dispositivos.
+    try {
+      await fetch(`/api/game?pin=${encodeURIComponent(pin)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ msg }),
+      });
+    } catch {
+      // ntfy / BroadcastChannel siguen como respaldo.
     }
 
     // 4. Publicar en ntfy.sh vía relay propio: ntfy bloquea POSTs con Origin de navegador.

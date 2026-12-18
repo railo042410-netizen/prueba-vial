@@ -70,6 +70,7 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
   const [questionIndex, setQuestionIndex] = useState(0);
   const questionIndexRef = useRef(questionIndex);
   questionIndexRef.current = questionIndex;
+  const lastQuestionStartRef = useRef(-1);
   const [selectedShape, setSelectedShape] = useState<ShapeType | null>(null);
   const [hasAnswered, setHasAnswered] = useState(false);
   const [answerResult, setAnswerResult] = useState<{ isCorrect: boolean; points: number } | null>(null);
@@ -161,6 +162,8 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
 
       if (msg.type === 'QUESTION_START') {
         if (msg.questionIndex < questionIndexRef.current) return;
+        if (msg.questionIndex === lastQuestionStartRef.current) return; // duplicado de otro canal
+        lastQuestionStartRef.current = msg.questionIndex;
         questionIndexRef.current = msg.questionIndex;
         setGameStage('question');
         setQuestionIndex(msg.questionIndex);

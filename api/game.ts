@@ -35,7 +35,7 @@ async function readEvents(pin: string) {
         prefix,
         limit: MAX_EVENTS,
         offset: 0,
-        sortBy: { column: 'name', order: 'asc' },
+        sortBy: { column: 'name', order: 'desc' },
       }),
       cache: 'no-store',
     });
@@ -56,7 +56,7 @@ async function readEvents(pin: string) {
         }
       })
     );
-    return events.filter((e): e is { id: string; msg: any } => Boolean(e?.id && e?.msg));
+    return events.filter((e): e is { id: string; msg: any } => Boolean(e?.id && e?.msg)).reverse();
   } catch {
     return [] as Array<{ id: string; msg: any }>;
   }

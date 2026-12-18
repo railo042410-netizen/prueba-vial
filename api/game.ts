@@ -131,7 +131,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         Authorization: `Bearer ${key}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ id, msg }),
+      body: JSON.stringify({ id, msg, at: Date.now() }),
     });
     res.statusCode = upstream.ok ? 200 : 502;
     res.end(JSON.stringify(upstream.ok ? { ok: true } : { error: 'Storage write failed' }));

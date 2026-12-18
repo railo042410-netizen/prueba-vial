@@ -37,6 +37,7 @@ class MultiTierSyncChannel {
   private ntfySeen = new Set<string>();
   private gamePollTimer: NodeJS.Timeout | null = null;
   private gameSeen = new Set<string>();
+  private gameSince = 0;
 
   constructor() {
     // 1. BroadcastChannel
@@ -91,6 +92,7 @@ class MultiTierSyncChannel {
     this.ntfyLastId = '';
     this.ntfySeen.clear();
     this.gameSeen.clear();
+    this.gameSince = Date.now() - 1500;
 
     // Connect to backend Server-Sent Events if running in web environment
     if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
@@ -157,6 +159,11 @@ class MultiTierSyncChannel {
         const events = Array.isArray(data?.events) ? data.events : [];
         for (const ev of events) {
           if (!ev?.id || this.gameSeen.has(ev.id)) continue;
+          // Ignora eventos de partidas anteriores: evitar respuestas ya marcadas y GAME_OVER viejo.
+          if (typeof ev.at !== 'number' || ev.at < this.gameSince) {
+            this.gameSeen.add(ev.id);
+            continue;
+          }
           this.gameSeen.add(ev.id);
           if (ev.msg?.type) this.notify(ev.msg);
         }

@@ -587,6 +587,8 @@ export default function App() {
 
   const handleStartGame = () => {
     if (players.length === 0) return;
+    // Avisa de partida nueva: los alumnos reinician su índice aunque vengan de otra partida.
+    syncBus.send({ type: 'GAME_STAGE_CHANGE', pin, stage: 'lobby', currentQuestionIndex: 0 });
     // Modo aleatorio: se baraja el orden solo al iniciar, sin tocar el banco editado.
     setGameQuestions(randomMode ? shuffleQuestions(questions) : questions);
     setCurrentQuestionIndex(0);
@@ -631,6 +633,7 @@ export default function App() {
   };
 
   const handleRestartGame = () => {
+    syncBus.send({ type: 'GAME_STAGE_CHANGE', pin, stage: 'lobby', currentQuestionIndex: 0 });
     setGameQuestions(randomMode ? shuffleQuestions(questions) : questions);
     setPlayers((prev) =>
       prev.map((p) => ({ ...p, score: 0, streak: 0, lastAnswer: undefined }))

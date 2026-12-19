@@ -224,6 +224,10 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
           setAnswerResult(null);
         }
         if (msg.stage === 'lobby') {
+          // Partida nueva: reinicia el índice aunque venga de una partida anterior.
+          questionIndexRef.current = typeof msg.currentQuestionIndex === 'number' ? msg.currentQuestionIndex : 0;
+          lastQuestionStartRef.current = -1;
+          setQuestionIndex(questionIndexRef.current);
           setGameStage('lobby');
           setSelectedShape(null);
           setHasAnswered(false);

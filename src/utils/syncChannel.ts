@@ -89,7 +89,8 @@ class MultiTierSyncChannel {
       clearInterval(this.gamePollTimer);
       this.gamePollTimer = null;
     }
-    this.ntfyLastId = '';
+    // Solo mensajes nuevos desde la conexión: evita repetir partidas anteriores.
+    this.ntfyLastId = String(Math.floor(Date.now() / 1000) - 3);
     this.ntfySeen.clear();
     this.gameSeen.clear();
     this.gameSince = Date.now() - 1500;
@@ -127,7 +128,8 @@ class MultiTierSyncChannel {
 
     // ntfy.sh: SSE en tiempo real + sondeo del historial por si se pierde un mensaje.
     try {
-      const ntfySource = new EventSource(`https://ntfy.sh/vialkahoot_${cleanPin}/sse`);
+      const since = Math.floor(Date.now() / 1000) - 3;
+      const ntfySource = new EventSource(`https://ntfy.sh/vialkahoot_${cleanPin}/sse?since=${since}`);
       ntfySource.onmessage = (e) => {
         try {
           const payload = JSON.parse(e.data);
@@ -146,7 +148,9 @@ class MultiTierSyncChannel {
       // Ignore
     }
     this.startNtfyPolling(cleanPin);
-    this.startGamePolling(cleanPin);
+    // El estado de Supabase no se sondea: con muchos dispositivos cada lectura
+    // descargaba cientos de objetos y saturaba la sincronización. ntfy (SSE + polling)
+    // es el transporte ligero; Supabase solo guarda un registro de respaldo.
   }
 
   // Estado de juego en Supabase: transporte authoritative entre dispositivos.
@@ -207,7 +211,7 @@ class MultiTierSyncChannel {
       } catch {
         // Ignore: el SSE sigue activo.
       }
-    }, 4000);
+    }, 2500);
   }
 
   private startPolling(pin: string) {
@@ -327,8 +331,9 @@ class MultiTierSyncChannel {
     }
 
     // Persistir en el estado de juego (Supabase): sincronización confiable entre dispositivos.
-    // El latido HOST_HELLO NO se persiste: llenaría el log y desplazaría respuestas.
-    if (msg.type !== 'HOST_HELLO') {
+    // Solo se registra lo esencial: ni latidos ni puntajes (evita crecer sin límite).
+    const PERSIST = new Set(['STUDENT_JOIN', 'STUDENT_ANSWER', 'QUESTION_START', 'QUESTION_TIME_UP', 'GAME_OVER', 'GAME_STAGE_CHANGE']);
+    if (PERSIST.has(msg.type)) {
       try {
         await fetch(`/api/game?pin=${encodeURIComponent(pin)}`, {
           method: 'POST',

@@ -418,9 +418,7 @@ export default function App() {
         if (answeredKeysRef.current.has(key)) return;
         const prior = playersRef.current.find((p) => p.id === msg.playerId);
         if (!prior || prior.lastAnswer) return;
-        // Ignora respuestas atrasadas de mensajes duplicados/rejugados (más de 15 s).
-        if (typeof msg.timeMs === 'number' && Date.now() - msg.timeMs > 15000) return;
-        // Ignora respuestas atrasadas de una pregunta anterior.
+        // La deduplicación se hace con answeredKeysRef y cursor del servidor (sin reloj local).
         if (typeof msg.questionIndex === 'number' && msg.questionIndex !== currentQuestionIndex) return;
 
         const isCorrect = msg.shape === currentQ.correctShape;

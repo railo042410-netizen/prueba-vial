@@ -90,7 +90,7 @@ class MultiTierSyncChannel {
       this.gamePollTimer = null;
     }
     this.gameSeen.clear();
-    this.gameSince = String(Date.now() - 8000).padStart(13, '0');
+    this.gameSince = '';
 
     // Connect to backend Server-Sent Events if running in web environment
     if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
@@ -129,28 +129,35 @@ class MultiTierSyncChannel {
   }
 
   // Estado de juego en Supabase: solo descarga eventos nuevos posteriores a `gameSince`.
+  // El cursor inicial lo da el SERVIDOR (init=1): nunca se compara el reloj del dispositivo.
   private startGamePolling(pin: string): void {
-    this.gamePollTimer = setInterval(async () => {
+    const consume = (data: any) => {
+      if (typeof data?.since === 'string' && data.since > this.gameSince) this.gameSince = data.since;
+      const events = Array.isArray(data?.events) ? data.events : [];
+      for (const ev of events) {
+        if (!ev?.id || this.gameSeen.has(ev.id)) continue;
+        this.gameSeen.add(ev.id);
+        if (typeof ev.ts === 'string' && ev.ts > this.gameSince) this.gameSince = ev.ts;
+        if (ev.msg?.type) this.notify(ev.msg);
+      }
+      if (this.gameSeen.size > 500) {
+        const oldest = this.gameSeen.values().next().value;
+        if (oldest) this.gameSeen.delete(oldest);
+      }
+    };
+    const poll = async () => {
       try {
-        const url = `/api/game?pin=${encodeURIComponent(pin)}&since=${encodeURIComponent(this.gameSince)}&t=${Date.now()}`;
+        const init = !this.gameSince ? '&init=1' : '';
+        const url = `/api/game?pin=${encodeURIComponent(pin)}${init}&t=${Math.random()}`;
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) return;
-        const data = await res.json();
-        const events = Array.isArray(data?.events) ? data.events : [];
-        for (const ev of events) {
-          if (!ev?.id || this.gameSeen.has(ev.id)) continue;
-          this.gameSeen.add(ev.id);
-          if (typeof ev.ts === 'string' && ev.ts > this.gameSince) this.gameSince = ev.ts;
-          if (ev.msg?.type) this.notify(ev.msg);
-        }
-        if (this.gameSeen.size > 500) {
-          const oldest = this.gameSeen.values().next().value;
-          if (oldest) this.gameSeen.delete(oldest);
-        }
+        consume(await res.json());
       } catch {
         // Se reintenta en el próximo ciclo.
       }
-    }, 1800);
+    };
+    void poll();
+    this.gamePollTimer = setInterval(poll, 1800);
   }
 
   private startPolling(pin: string) {

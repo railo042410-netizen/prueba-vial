@@ -97,6 +97,16 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   if (req.method === 'GET') {
+    // init=1: el servidor entrega el cursor inicial (sin reloj del cliente) y eventos recientes.
+    if (new URL(req.url || '/', 'http://localhost').searchParams.get('init') === '1') {
+      const cursor = String(Date.now() - 8000).padStart(13, '0');
+      const events = await readEvents(pin, cursor);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json');
+      noCache(res);
+      res.end(JSON.stringify({ events, since: cursor }));
+      return;
+    }
     const events = await readEvents(pin, getSince(req));
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');

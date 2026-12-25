@@ -196,15 +196,17 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
       } else if (msg.type === 'PLAYER_STATE') {
         if (msg.playerId !== playerId) return;
         const idx = msg.questionIndex;
-        if (idx < questionIndexRef.current) return; // estado atrasado de otra pregunta
+        // El puntaje acumulado es authoritative del host: aplicarlo SIEMPRE,
+        // aunque el mensaje llegue después de avanzar de pregunta.
+        setScore(msg.score);
         if (idx > questionIndexRef.current) {
           questionIndexRef.current = idx;
+          setQuestionIndex(idx);
           setSelectedShape(null);
           setHasAnswered(false);
           setAnswerResult(null);
         }
-        setScore(msg.score);
-        setQuestionIndex(idx);
+        if (idx < questionIndexRef.current) return; // no alterar la etapa de la pregunta anterior
         setGameStage(
           msg.stage === 'question'
             ? 'question'

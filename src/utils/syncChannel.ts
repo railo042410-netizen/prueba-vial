@@ -90,7 +90,7 @@ class MultiTierSyncChannel {
       this.gamePollTimer = null;
     }
     this.gameSeen.clear();
-    this.gameSince = String(Date.now() - 1500).padStart(13, '0');
+    this.gameSince = String(Date.now() - 8000).padStart(13, '0');
 
     // Connect to backend Server-Sent Events if running in web environment
     if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {

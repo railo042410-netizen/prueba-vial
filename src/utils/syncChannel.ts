@@ -37,7 +37,7 @@ class MultiTierSyncChannel {
   private ntfySeen = new Set<string>();
   private gamePollTimer: NodeJS.Timeout | null = null;
   private gameSeen = new Set<string>();
-  private gameSince = 0;
+  private gameSince = '';
 
   constructor() {
     // 1. BroadcastChannel
@@ -89,11 +89,8 @@ class MultiTierSyncChannel {
       clearInterval(this.gamePollTimer);
       this.gamePollTimer = null;
     }
-    // Solo mensajes nuevos desde la conexión: evita repetir partidas anteriores.
-    this.ntfyLastId = String(Math.floor(Date.now() / 1000) - 3);
-    this.ntfySeen.clear();
     this.gameSeen.clear();
-    this.gameSince = Date.now() - 1500;
+    this.gameSince = String(Date.now() - 1500).padStart(13, '0');
 
     // Connect to backend Server-Sent Events if running in web environment
     if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
@@ -126,49 +123,24 @@ class MultiTierSyncChannel {
       }
     }
 
-    // ntfy.sh: SSE en tiempo real + sondeo del historial por si se pierde un mensaje.
-    try {
-      const since = Math.floor(Date.now() / 1000) - 3;
-      const ntfySource = new EventSource(`https://ntfy.sh/vialkahoot_${cleanPin}/sse?since=${since}`);
-      ntfySource.onmessage = (e) => {
-        try {
-          const payload = JSON.parse(e.data);
-          if (payload?.id) this.rememberNtfy(payload.id);
-          if (payload && payload.message) {
-            const parsed = JSON.parse(payload.message);
-            if (parsed && parsed.type) {
-              this.notify(parsed);
-            }
-          }
-        } catch {
-          // Ignore
-        }
-      };
-    } catch {
-      // Ignore
-    }
-    this.startNtfyPolling(cleanPin);
-    // El estado de Supabase no se sondea: con muchos dispositivos cada lectura
-    // descargaba cientos de objetos y saturaba la sincronización. ntfy (SSE + polling)
-    // es el transporte ligero; Supabase solo guarda un registro de respaldo.
+    // Transporte único entre dispositivos: Supabase (incrementales, sin servicios externos).
+    // ntfy.sh se retiró porque limita peticiones (HTTP 429) y bloqueaba el ingreso.
+    this.startGamePolling(cleanPin);
   }
 
-  // Estado de juego en Supabase: transporte authoritative entre dispositivos.
+  // Estado de juego en Supabase: solo descarga eventos nuevos posteriores a `gameSince`.
   private startGamePolling(pin: string): void {
     this.gamePollTimer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/game?pin=${encodeURIComponent(pin)}&t=${Date.now()}`, { cache: 'no-store' });
+        const url = `/api/game?pin=${encodeURIComponent(pin)}&since=${encodeURIComponent(this.gameSince)}&t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
         const events = Array.isArray(data?.events) ? data.events : [];
         for (const ev of events) {
           if (!ev?.id || this.gameSeen.has(ev.id)) continue;
-          // Ignora eventos de partidas anteriores: evitar respuestas ya marcadas y GAME_OVER viejo.
-          if (typeof ev.at !== 'number' || ev.at < this.gameSince) {
-            this.gameSeen.add(ev.id);
-            continue;
-          }
           this.gameSeen.add(ev.id);
+          if (typeof ev.ts === 'string' && ev.ts > this.gameSince) this.gameSince = ev.ts;
           if (ev.msg?.type) this.notify(ev.msg);
         }
         if (this.gameSeen.size > 500) {
@@ -176,42 +148,9 @@ class MultiTierSyncChannel {
           if (oldest) this.gameSeen.delete(oldest);
         }
       } catch {
-        // Sin estado aún: se reintenta en el próximo ciclo.
+        // Se reintenta en el próximo ciclo.
       }
-    }, 2000);
-  }
-
-  private rememberNtfy(id: string): void {
-    if (this.ntfySeen.has(id)) return;
-    this.ntfySeen.add(id);
-    this.ntfyLastId = id;
-    if (this.ntfySeen.size > 300) {
-      const oldest = this.ntfySeen.values().next().value;
-      if (oldest) this.ntfySeen.delete(oldest);
-    }
-  }
-
-  // Recupera mensajes que el SSE pudo perder (red, reconexión, límites).
-  private startNtfyPolling(pin: string): void {
-    this.ntfyPollTimer = setInterval(async () => {
-      try {
-        const url = `https://ntfy.sh/vialkahoot_${pin}/json?since=${encodeURIComponent(this.ntfyLastId)}`;
-        const res = await fetch(url);
-        if (!res.ok) return;
-        const text = await res.text();
-        for (const line of text.split('\n')) {
-          if (!line.trim()) continue;
-          const payload = JSON.parse(line);
-          if (!payload?.id || this.ntfySeen.has(payload.id)) continue;
-          this.rememberNtfy(payload.id);
-          if (payload.event !== 'message' || !payload.message) continue;
-          const parsed = JSON.parse(payload.message);
-          if (parsed && parsed.type) this.notify(parsed);
-        }
-      } catch {
-        // Ignore: el SSE sigue activo.
-      }
-    }, 2500);
+    }, 1800);
   }
 
   private startPolling(pin: string) {
@@ -330,9 +269,9 @@ class MultiTierSyncChannel {
       }
     }
 
-    // Persistir en el estado de juego (Supabase): sincronización confiable entre dispositivos.
-    // Solo se registra lo esencial: ni latidos ni puntajes (evita crecer sin límite).
-    const PERSIST = new Set(['STUDENT_JOIN', 'STUDENT_ANSWER', 'QUESTION_START', 'QUESTION_TIME_UP', 'GAME_OVER', 'GAME_STAGE_CHANGE']);
+    // Persistir en Supabase: único transporte entre dispositivos (sin ntfy).
+    // Se guarda PLAYER_STATE para que cada alumno vea su puntaje; no el latido HOST_HELLO.
+    const PERSIST = new Set(['STUDENT_JOIN', 'STUDENT_ANSWER', 'PLAYER_STATE', 'QUESTION_START', 'QUESTION_TIME_UP', 'GAME_OVER', 'GAME_STAGE_CHANGE']);
     if (PERSIST.has(msg.type)) {
       try {
         await fetch(`/api/game?pin=${encodeURIComponent(pin)}`, {
@@ -341,24 +280,8 @@ class MultiTierSyncChannel {
           body: JSON.stringify({ msg }),
         });
       } catch {
-        // ntfy / BroadcastChannel siguen como respaldo.
+        // BroadcastChannel/localStorage siguen como respaldo en el mismo navegador.
       }
-    }
-
-    // 4. Publicar en ntfy.sh vía relay propio: ntfy bloquea POSTs con Origin de navegador.
-    try {
-      const relay = await fetch(`/api/relay?topic=${encodeURIComponent(pin)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(msg),
-      });
-      if (!relay.ok) throw new Error('relay failed');
-    } catch {
-      // Fallback para el HTML autónomo (sin relay): publicación directa.
-      fetch(`https://ntfy.sh/vialkahoot_${pin}`, {
-        method: 'POST',
-        body: JSON.stringify(msg),
-      }).catch(() => {});
     }
   }
 }

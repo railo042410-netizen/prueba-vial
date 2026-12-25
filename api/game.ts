@@ -1,13 +1,22 @@
-// Estado de juego persistente en Supabase Storage.
-// Cada mensaje se guarda como objeto independiente: escrituras atómicas, sin
-// carreras de lectura-modificación-escritura entre el host y los alumnos.
+// Estado de juego persistente en Supabase Storage, sin dependencias externas.
+// Cada mensaje es un objeto independiente (escritura atómica) y el GET solo
+// descarga los eventos posteriores a `since` (lectura incremental ligera).
 const BUCKET = 'vial_game';
-const MAX_EVENTS = 150;
+const MAX_EVENTS = 60;
 
 function getPin(req: any): string {
   try {
     const url = new URL(req.url || '/', 'http://localhost');
     return (url.searchParams.get('pin') || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function getSince(req: any): string {
+  try {
+    const url = new URL(req.url || '/', 'http://localhost');
+    return (url.searchParams.get('since') || '').replace(/[^0-9]/g, '').slice(0, 13);
   } catch {
     return '';
   }
@@ -24,7 +33,7 @@ function noCache(res: any) {
   res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
 }
 
-async function readEvents(pin: string) {
+async function readEvents(pin: string, since: string) {
   const { url, headers } = credentials();
   const prefix = `events/${pin}/`;
   try {
@@ -39,26 +48,31 @@ async function readEvents(pin: string) {
       }),
       cache: 'no-store',
     });
-    if (!listRes.ok) return [] as Array<{ id: string; msg: any }>;
+    if (!listRes.ok) return [] as Array<{ id: string; ts: string; msg: any }>;
     const items = await listRes.json();
-    if (!Array.isArray(items)) return [] as Array<{ id: string; msg: any }>;
+    if (!Array.isArray(items)) return [] as Array<{ id: string; ts: string; msg: any }>;
+    // Solo objetos más nuevos que `since`:_NORMALMENTE 0-3 por sondeo.
+    const fresh = items.filter((item: any) => typeof item.name === 'string' && (!since || item.name.slice(0, 13) > since));
     const events = await Promise.all(
-      items.map(async (item: any) => {
+      fresh.map(async (item: any) => {
         try {
           const objRes = await fetch(`${url}/storage/v1/object/${BUCKET}/${prefix}${encodeURIComponent(item.name)}`, {
             headers,
             cache: 'no-store',
           });
           if (!objRes.ok) return null;
-          return await objRes.json();
+          const data = await objRes.json();
+          return data?.id && data?.msg ? { id: data.id, ts: item.name.slice(0, 13), msg: data.msg } : null;
         } catch {
           return null;
         }
       })
     );
-    return events.filter((e): e is { id: string; msg: any } => Boolean(e?.id && e?.msg)).reverse();
+    return events
+      .filter((e): e is { id: string; ts: string; msg: any } => Boolean(e))
+      .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
   } catch {
-    return [] as Array<{ id: string; msg: any }>;
+    return [] as Array<{ id: string; ts: string; msg: any }>;
   }
 }
 
@@ -83,11 +97,11 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   if (req.method === 'GET') {
-    const events = await readEvents(pin);
+    const events = await readEvents(pin, getSince(req));
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
     noCache(res);
-    res.end(JSON.stringify({ events, updatedAt: Date.now() }));
+    res.end(JSON.stringify({ events }));
     return;
   }
 
@@ -122,7 +136,8 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   const id = crypto.randomUUID();
-  const name = `${String(Date.now()).padStart(13, '0')}-${id}.json`;
+  const ts = String(Date.now()).padStart(13, '0');
+  const name = `${ts}-${id}.json`;
   try {
     const upstream = await fetch(`${url}/storage/v1/object/${BUCKET}/events/${pin}/${name}`, {
       method: 'POST',
@@ -131,7 +146,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         Authorization: `Bearer ${key}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ id, msg, at: Date.now() }),
+      body: JSON.stringify({ id, msg }),
     });
     res.statusCode = upstream.ok ? 200 : 502;
     res.end(JSON.stringify(upstream.ok ? { ok: true } : { error: 'Storage write failed' }));

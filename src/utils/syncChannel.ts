@@ -5,7 +5,7 @@
 // 4. ntfy.sh public pub/sub relay (fallback for standalone HTML on mobile devices)
 
 export type SyncMessage =
-  | { type: 'HOST_HELLO'; pin: string; stage: string; currentQuestionIndex: number; timeRemaining?: number }
+  | { type: 'HOST_HELLO'; pin: string; stage: string; currentQuestionIndex: number; timeRemaining?: number; answeredIds?: string[] }
   | { type: 'STUDENT_JOIN'; pin: string; player: { id: string; name: string; category: string; avatar: string; score?: number } }
   | { type: 'PLAYER_STATE'; pin: string; playerId: string; score: number; stage: string; questionIndex: number; lastShape?: string; lastCorrect?: boolean; lastPoints?: number }
   | { type: 'STUDENT_LEAVE'; pin: string; playerId: string }

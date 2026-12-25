@@ -180,6 +180,9 @@ export default function App() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const playersRef = useRef(players);
   playersRef.current = players;
+  const timeRemainingRef = useRef(timeRemaining);
+  timeRemainingRef.current = timeRemaining;
+  const answeredKeysRef = useRef(new Set<string>());
   const stageRef = useRef(stage);
   stageRef.current = stage;
   const gameStateRef = useRef({ stage, currentQuestionIndex, timeRemaining });
@@ -197,10 +200,11 @@ export default function App() {
         stage: s.stage,
         currentQuestionIndex: s.currentQuestionIndex,
         timeRemaining: s.timeRemaining,
+        answeredIds: playersRef.current.filter((p) => p.lastAnswer).map((p) => p.id),
       });
     };
     sendHello();
-    const id = setInterval(sendHello, 2500);
+    const id = setInterval(sendHello, 4000);
     return () => clearInterval(id);
   }, [role, pin]);
 
@@ -313,12 +317,14 @@ export default function App() {
       connectedAt: Date.now(),
     }));
 
-    setPlayers((prev) => [...prev, ...newPlayers]);
+    playersRef.current = [...playersRef.current, ...newPlayers];
+    setPlayers(playersRef.current);
     soundManager.playChime();
   };
 
   const handleRemovePlayer = (id: string) => {
-    setPlayers((prev) => prev.filter((p) => p.id !== id));
+    playersRef.current = playersRef.current.filter((p) => p.id !== id);
+    setPlayers(playersRef.current);
   };
 
   // Export standalone single HTML — solo tras autorización docente del dispositivo
@@ -364,9 +370,8 @@ export default function App() {
       if (msg.type === 'STUDENT_JOIN') {
         const previous = playersRef.current.find((p) => p.id === msg.player.id);
         const restoredScore = previous?.score ?? (Number(msg.player.score) || 0);
-        setPlayers((prev) => {
-          if (prev.some((p) => p.id === msg.player.id)) {
-            return prev.map((p) =>
+        const updated = playersRef.current.some((p) => p.id === msg.player.id)
+          ? playersRef.current.map((p) =>
               p.id === msg.player.id
                 ? {
                     ...p,
@@ -376,22 +381,22 @@ export default function App() {
                     connectedAt: Date.now(),
                   }
                 : p
-            );
-          }
-          return [
-            ...prev,
-            {
-              id: msg.player.id,
-              name: msg.player.name,
-              category: (msg.player.category as Player['category']) || 'B1',
-              avatar: msg.player.avatar || '🚗',
-              score: restoredScore,
-              streak: previous?.streak ?? 0,
-              lastAnswer: previous?.lastAnswer,
-              connectedAt: Date.now(),
-            },
-          ];
-        });
+            )
+          : [
+              ...playersRef.current,
+              {
+                id: msg.player.id,
+                name: msg.player.name,
+                category: (msg.player.category as Player['category']) || 'B1',
+                avatar: msg.player.avatar || '🚗',
+                score: restoredScore,
+                streak: previous?.streak ?? 0,
+                lastAnswer: previous?.lastAnswer,
+                connectedAt: Date.now(),
+              },
+            ];
+        playersRef.current = updated;
+        setPlayers(updated);
         // Send the authoritative score/stage back to a reconnected student.
         syncBus.send({
           type: 'PLAYER_STATE',
@@ -407,49 +412,55 @@ export default function App() {
         soundManager.playChime();
       } else if (msg.type === 'STUDENT_ANSWER') {
         const currentQ = gameQuestions[currentQuestionIndex];
+        if (!currentQ) return;
+        // Deduplicación por pregunta+alumno: evita doble puntaje con canales duplicados.
+        const key = `${cleanHostPin}:${currentQuestionIndex}:${msg.playerId}`;
+        if (answeredKeysRef.current.has(key)) return;
         const prior = playersRef.current.find((p) => p.id === msg.playerId);
-        // A reconnected student cannot score the same question twice.
-        if (!currentQ || !prior || prior.lastAnswer) return;
+        if (!prior || prior.lastAnswer) return;
         // Ignora respuestas atrasadas de mensajes duplicados/rejugados (más de 15 s).
         if (typeof msg.timeMs === 'number' && Date.now() - msg.timeMs > 15000) return;
-        // Ignora respuestas atrasadas de una pregunta anterior (mensajes duplicados/retrasados).
+        // Ignora respuestas atrasadas de una pregunta anterior.
         if (typeof msg.questionIndex === 'number' && msg.questionIndex !== currentQuestionIndex) return;
 
         const isCorrect = msg.shape === currentQ.correctShape;
-        // Points calculation: max 1000 pts with speed bonus
         const timeLimit = currentQ.timeLimit || 20;
-        const timeRatio = Math.max(0, Math.min(1, timeRemaining / timeLimit));
+        const timeRatio = Math.max(0, Math.min(1, timeRemainingRef.current / timeLimit));
         const pointsEarned = isCorrect ? Math.round(500 + 500 * timeRatio) : 0;
         const newStreak = isCorrect ? prior.streak + 1 : 0;
         const streakBonus = isCorrect && newStreak > 1 ? (newStreak - 1) * 50 : 0;
-        const newScore = prior.score + pointsEarned + streakBonus;
+        const total = pointsEarned + streakBonus;
 
-        setPlayers((prev) =>
-          prev.map((p) => {
-            if (p.id !== msg.playerId || p.lastAnswer) return p;
-            return {
-              ...p,
-              score: p.score + pointsEarned + streakBonus,
-              streak: newStreak,
-              lastAnswer: {
-                shape: msg.shape as ShapeType,
-                isCorrect,
-                timeMs: msg.timeMs,
-                pointsEarned: pointsEarned + streakBonus,
-              },
-            };
-          })
+        answeredKeysRef.current.add(key);
+        const updated = playersRef.current.map((p) =>
+          p.id === msg.playerId
+            ? {
+                ...p,
+                score: p.score + total,
+                streak: newStreak,
+                lastAnswer: {
+                  shape: msg.shape as ShapeType,
+                  isCorrect,
+                  timeMs: msg.timeMs,
+                  pointsEarned: total,
+                },
+              }
+            : p
         );
+        // Ref sincrónico: varias respuestas en el mismo tick no se pisan.
+        playersRef.current = updated;
+        setPlayers(updated);
+
         syncBus.send({
           type: 'PLAYER_STATE',
           pin: cleanHostPin,
           playerId: msg.playerId,
-          score: newScore,
+          score: prior.score + total,
           stage: stageRef.current,
           questionIndex: currentQuestionIndex,
           lastShape: msg.shape,
           lastCorrect: isCorrect,
-          lastPoints: pointsEarned + streakBonus,
+          lastPoints: total,
         });
       }
     });
@@ -462,13 +473,12 @@ export default function App() {
         if (res.ok) {
           const data = await res.json();
           if (data && data.players && Array.isArray(data.players)) {
-            setPlayers((prev) => {
-              const existingIds = new Set(prev.map((p) => p.id));
-              const newlyAdded = data.players.filter((p: any) => !existingIds.has(p.id));
-              if (newlyAdded.length === 0) return prev;
+            const existingIds = new Set(playersRef.current.map((p) => p.id));
+            const newlyAdded = data.players.filter((p: any) => !existingIds.has(p.id));
+            if (newlyAdded.length > 0) {
               soundManager.playChime();
-              return [
-                ...prev,
+              playersRef.current = [
+                ...playersRef.current,
                 ...newlyAdded.map((p: any) => ({
                   id: p.id,
                   name: p.name,
@@ -479,7 +489,8 @@ export default function App() {
                   connectedAt: Date.now(),
                 })),
               ];
-            });
+              setPlayers(playersRef.current);
+            }
           }
         }
       } catch {
@@ -491,7 +502,7 @@ export default function App() {
       unsubscribe();
       clearInterval(pollTimer);
     };
-  }, [role, pin, questions, currentQuestionIndex, timeRemaining]);
+  }, [role, pin, questions, currentQuestionIndex]);
 
   // Handle Question Timer in Host
   useEffect(() => {
@@ -593,9 +604,9 @@ export default function App() {
     setGameQuestions(randomMode ? shuffleQuestions(questions) : questions);
     setCurrentQuestionIndex(0);
     // Reset answers
-    setPlayers((prev) =>
-      prev.map((p) => ({ ...p, score: 0, streak: 0, lastAnswer: undefined }))
-    );
+    answeredKeysRef.current.clear();
+    playersRef.current = playersRef.current.map((p) => ({ ...p, score: 0, streak: 0, lastAnswer: undefined }));
+    setPlayers(playersRef.current);
     playersRef.current.forEach((p) => {
       syncBus.send({
         type: 'PLAYER_STATE',
@@ -613,7 +624,7 @@ export default function App() {
   const handleNextQuestion = () => {
     if (currentQuestionIndex + 1 >= gameQuestions.length) {
       setStage('podium');
-      const sorted = [...players].sort((a, b) => b.score - a.score);
+      const sorted = [...playersRef.current].sort((a, b) => b.score - a.score);
       syncBus.send({
         type: 'GAME_OVER',
         pin,
@@ -626,7 +637,9 @@ export default function App() {
       });
     } else {
       // Clear last answers
-      setPlayers((prev) => prev.map((p) => ({ ...p, lastAnswer: undefined })));
+      answeredKeysRef.current.clear();
+      playersRef.current = playersRef.current.map((p) => ({ ...p, lastAnswer: undefined }));
+      setPlayers(playersRef.current);
       setCurrentQuestionIndex((prev) => prev + 1);
       setStage('question');
     }
@@ -635,9 +648,9 @@ export default function App() {
   const handleRestartGame = () => {
     syncBus.send({ type: 'GAME_STAGE_CHANGE', pin, stage: 'lobby', currentQuestionIndex: 0 });
     setGameQuestions(randomMode ? shuffleQuestions(questions) : questions);
-    setPlayers((prev) =>
-      prev.map((p) => ({ ...p, score: 0, streak: 0, lastAnswer: undefined }))
-    );
+    answeredKeysRef.current.clear();
+    playersRef.current = playersRef.current.map((p) => ({ ...p, score: 0, streak: 0, lastAnswer: undefined }));
+    setPlayers(playersRef.current);
     playersRef.current.forEach((p) => {
       syncBus.send({
         type: 'PLAYER_STATE',
@@ -656,7 +669,9 @@ export default function App() {
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
-    setPlayers((prev) => prev.map((p) => ({ ...p, lastAnswer: undefined })));
+    answeredKeysRef.current.clear();
+    playersRef.current = playersRef.current.map((p) => ({ ...p, lastAnswer: undefined }));
+    setPlayers(playersRef.current);
     setStage('lobby');
     syncBus.send({
       type: 'GAME_STAGE_CHANGE',

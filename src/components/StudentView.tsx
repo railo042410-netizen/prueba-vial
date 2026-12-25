@@ -147,7 +147,18 @@ export const StudentView: React.FC<Props> = ({ initialPin = '', onSwitchToHost }
           setAnswerResult(null);
           setGameStage('question');
         } else if (idx === questionIndexRef.current) {
-          if (msg.stage === 'question') setGameStage('question');
+          if (msg.stage === 'question') {
+            setGameStage('question');
+            // El host es authoritative sobre quién respondió: desbloquea botones si hace falta.
+            if (Array.isArray(msg.answeredIds)) {
+              const answered = msg.answeredIds.includes(playerId);
+              setHasAnswered(answered);
+              if (!answered) {
+                setSelectedShape(null);
+                setAnswerResult(null);
+              }
+            }
+          }
           else if (msg.stage === 'question-result') setGameStage('result');
           else if (msg.stage === 'podium') setGameStage('podium');
           else {

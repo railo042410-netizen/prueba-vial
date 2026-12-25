@@ -111,6 +111,8 @@ export default function App() {
   const handleSpeechActive = useCallback((active: boolean) => {
     isSpeechActiveRef.current = active;
     setIsSpeechActive(active);
+    // Cuando termina la lectura (incluida la opción D), se arranca el cronómetro.
+    if (!active) speechDoneRef.current?.();
   }, []);
   const [dualView, setDualView] = useState(false);
 
@@ -178,6 +180,9 @@ export default function App() {
   const [isSpeechActive, setIsSpeechActive] = useState(false);
   const isSpeechActiveRef = useRef(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerStartedRef = useRef(false);
+  const timerGenRef = useRef(0);
+  const speechDoneRef = useRef<(() => void) | null>(null);
   const playersRef = useRef(players);
   playersRef.current = players;
   const timeRemainingRef = useRef(timeRemaining);
@@ -502,10 +507,14 @@ export default function App() {
     };
   }, [role, pin, questions, currentQuestionIndex]);
 
-  // Handle Question Timer in Host
+  // Cronómetro: arranca SOLO cuando termina la lectura completa (hasta la opción D).
   useEffect(() => {
     if (stage !== 'question') {
       if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = null;
+      timerStartedRef.current = false;
+      speechDoneRef.current = null;
+      timerGenRef.current += 1;
       isSpeechActiveRef.current = false;
       setIsSpeechActive(false);
       return;
@@ -513,9 +522,11 @@ export default function App() {
 
     const currentQ = gameQuestions[currentQuestionIndex];
     const initialTime = currentQ?.timeLimit || 20;
+    const gen = ++timerGenRef.current;
+    timerStartedRef.current = false;
     setTimeRemaining(initialTime);
 
-    // Notify connected students
+    // Notify connected students (pueden ver la pregunta mientras se lee)
     syncBus.send({
       type: 'QUESTION_START',
       pin,
@@ -523,62 +534,75 @@ export default function App() {
       timeLimit: initialTime,
     });
 
-    // Simulate bot answers gradually during the countdown
-    const botIds = players.filter((p) => p.id.startsWith('bot-')).map((p) => p.id);
-    const botTimeouts: NodeJS.Timeout[] = [];
+    const startTimer = () => {
+      if (gen !== timerGenRef.current || timerStartedRef.current || stageRef.current !== 'question') return;
+      timerStartedRef.current = true;
+      speechDoneRef.current = null;
 
-    botIds.forEach((botId) => {
-      const delay = Math.random() * (initialTime - 4) * 1000 + 2000;
-      const t = setTimeout(() => {
-        const shapes: ShapeType[] = ['triangle', 'square', 'circle', 'diamond'];
-        // 75% chance the bot picks the correct answer
-        const chosenShape: ShapeType =
-          Math.random() < 0.75
-            ? currentQ.correctShape
-            : shapes[Math.floor(Math.random() * shapes.length)];
+      // Simulate bot answers gradually durante la cuenta regresiva
+      const botIds = playersRef.current.filter((p) => p.id.startsWith('bot-')).map((p) => p.id);
+      botIds.forEach((botId) => {
+        const delay = Math.random() * Math.max(1, initialTime - 4) * 1000 + 2000;
+        setTimeout(() => {
+          if (gen !== timerGenRef.current) return;
+          const shapes: ShapeType[] = ['triangle', 'square', 'circle', 'diamond'];
+          const chosenShape: ShapeType =
+            Math.random() < 0.75
+              ? currentQ.correctShape
+              : shapes[Math.floor(Math.random() * shapes.length)];
+          syncBus.send({
+            type: 'STUDENT_ANSWER',
+            pin,
+            playerId: botId,
+            shape: chosenShape,
+            timeMs: Date.now(),
+          });
+        }, delay);
+      });
 
-        syncBus.send({
-          type: 'STUDENT_ANSWER',
-          pin,
-          playerId: botId,
-          shape: chosenShape,
-          timeMs: Date.now(),
+      timerRef.current = setInterval(() => {
+        setTimeRemaining((prev) => {
+          if (prev <= 1) {
+            if (timerRef.current) clearInterval(timerRef.current);
+            handleTimeUp();
+            return 0;
+          }
+          return prev - 1;
         });
-      }, delay);
-      botTimeouts.push(t);
-    });
+      }, 1000);
+    };
 
-    // Tope duro a la pausa por voz: aunque se pulse "Escuchar" varias veces,
-    // la pregunta siempre termina (como máximo la mitad de su tiempo, 10 s).
-    const maxSpeechSkips = Math.min(10, Math.floor(initialTime / 2));
-    let skippedSpeechTicks = 0;
+    speechDoneRef.current = startTimer;
+
+    // Watchdog: si la voz se cuelga, se cancela y el timer arranca de todos modos.
     const speechWatchdog = setTimeout(() => {
+      if (gen !== timerGenRef.current) return;
       if (isSpeechActiveRef.current) {
         speechManager.cancel();
         isSpeechActiveRef.current = false;
         setIsSpeechActive(false);
       }
-    }, (initialTime + maxSpeechSkips + 5) * 1000);
+      startTimer();
+    }, (initialTime + 20) * 1000);
 
-    timerRef.current = setInterval(() => {
-      if (isSpeechActiveRef.current && skippedSpeechTicks < maxSpeechSkips) {
-        skippedSpeechTicks += 1;
-        return;
-      }
-      setTimeRemaining((prev) => {
-        if (prev <= 1) {
-          if (timerRef.current) clearInterval(timerRef.current);
-          handleTimeUp();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    // Sin voz activa: arranque inmediato; si la lectura tarda en iniciar, respaldo breve.
+    let fallback: NodeJS.Timeout | null = null;
+    if (!speechManager.isEnabled || !voiceEnabled) {
+      startTimer();
+    } else if (!isSpeechActiveRef.current) {
+      fallback = setTimeout(() => {
+        if (gen === timerGenRef.current && !isSpeechActiveRef.current) startTimer();
+      }, 1200);
+    }
 
     return () => {
       clearTimeout(speechWatchdog);
+      if (fallback) clearTimeout(fallback);
       if (timerRef.current) clearInterval(timerRef.current);
-      botTimeouts.forEach(clearTimeout);
+      timerRef.current = null;
+      timerStartedRef.current = false;
+      speechDoneRef.current = null;
+      timerGenRef.current += 1;
     };
   }, [stage, currentQuestionIndex]);
 
